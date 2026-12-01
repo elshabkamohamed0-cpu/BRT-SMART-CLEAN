@@ -1,395 +1,554 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { supabase } from './lib/supabase'
 
-type Station = {
-  id: number
-  name: string
-}
-
-const stations: Station[] = [
-  { id: 1, name: 'إسكندرية الزراعي' },
-  { id: 2, name: 'أحمد عبد الرحيم' },
-  { id: 3, name: 'شبرا / بنها' },
-  { id: 4, name: 'بهتيم' },
-  { id: 5, name: 'مسطرد' },
-  { id: 6, name: 'الخصوص' },
-  { id: 7, name: 'المرج' },
-  { id: 8, name: 'محمد نجيب' },
-  { id: 9, name: 'مؤسسة الزكاة' },
-  { id: 10, name: 'إبراهيم عرابي' },
-  { id: 11, name: 'السلام' },
-  { id: 12, name: 'عدلي منصور' },
-  { id: 13, name: 'طريق السويس' },
-  { id: 14, name: 'أكاديمية الشرطة' },
-  { id: 15, name: 'المشير طنطاوي' },
-  { id: 16, name: 'الجولف' },
-  { id: 17, name: 'المعادي' },
-  { id: 18, name: 'زهراء المعادي' },
-  { id: 19, name: 'المقطم' },
-  { id: 20, name: 'الأوتوستراد' },
-  { id: 21, name: 'الجزائر' },
-  { id: 22, name: 'الإمامين' },
-  { id: 23, name: 'الزهراء' },
-  { id: 24, name: 'البحر الأعظم' },
-  { id: 25, name: 'العمرانية' },
-  { id: 26, name: 'الطالبية' },
-  { id: 27, name: 'المريوطية' },
-  { id: 28, name: 'المنصورية' },
-  { id: 29, name: 'صن كابيتال' },
+const stations = [
+  'إسكندرية الزراعي',
+  'أحمد عبد الرحيم',
+  'شبرا / بنها',
+  'بهتيم',
+  'مسطرد',
+  'الخصوص',
+  'المرج',
+  'محمد نجيب',
+  'مؤسسة الزكاة',
+  'إبراهيم عرابي',
+  'السلام',
+  'عدلي منصور',
+  'طريق السويس',
+  'أكاديمية الشرطة',
+  'المشير طنطاوي',
+  'الجولف',
+  'المعادي',
+  'زهراء المعادي',
+  'المقطم',
+  'الأوتوستراد',
+  'الجزائر',
+  'الإمامين',
+  'الزهراء',
+  'البحر الأعظم',
+  'العمرانية',
+  'الطالبية',
+  'المريوطية',
+  'المنصورية',
+  'صن كابيتال',
 ]
+
+type Application = {
+  id: string
+  application_type: string
+  university_name: string | null
+  status: string
+  document_path: string | null
+  created_at: string
+}
 
 const services = [
-  { icon: '🎫', title: 'حجز التذاكر', desc: 'احجز تذكرتك إلكترونيًا وتابع رحلتك', color: 'blue' },
-  { icon: '🎓', title: 'حجز كارنيهات الطلاب', desc: 'قدّم طلب إصدار أو تجديد كارنيه الطالب', color: 'cyan' },
-  { icon: '📢', title: 'الشكاوى والبلاغات', desc: 'أرسل شكواك وتابع حالة الطلب', color: 'blue' },
-  { icon: '💡', title: 'المقترحات', desc: 'شاركنا أفكارك لتطوير خدمات BRT', color: 'purple' },
-  { icon: '💼', title: 'الوظائف', desc: 'تعرّف على فرص العمل وقدّم طلبك', color: 'cyan' },
-  { icon: '🧳', title: 'المفقودات', desc: 'استعلم عن المفقودات أو سجّل بلاغًا', color: 'orange' },
-  { icon: '♿', title: 'طلب المساعدة', desc: 'اطلب المساعدة أثناء رحلتك', color: 'green' },
-  { icon: '🔔', title: 'متابعة الطلبات', desc: 'تابع آخر تحديثات طلباتك', color: 'purple' },
+  ['🎫', 'حجز التذاكر', 'حجز تذاكر رحلات الأتوبيس الترددي'],
+  ['🎓', 'حجز كارنيهات الطلاب', 'إصدار أو تجديد كارنيه الطالب'],
+  ['📢', 'الشكاوى والمقترحات', 'إرسال شكوى أو اقتراح ومتابعته'],
+  ['📍', 'دليل المحطات', 'التعرف على المحطات والبحث عنها'],
+  ['💼', 'الوظائف والتوظيف', 'التقديم على فرص العمل'],
+  ['🔎', 'المفقودات', 'الإبلاغ عن المفقودات والمعثور عليه'],
 ]
 
-type PortalProps = {
+export default function Portal({
+  onAdminClick,
+}: {
   onAdminClick?: () => void
-}
+}) {
+  const [session, setSession] = useState<Session | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  const [showAuth, setShowAuth] = useState(false)
 
-export default function Portal({ onAdminClick }: PortalProps) {
-  const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<Station | null>(null)
-  const [notice, setNotice] = useState('')
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [phone, setPhone] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const filteredStations = useMemo(
-    () => stations.filter(s => s.name.includes(search.trim())),
-    [search]
-  )
+  const [applications, setApplications] = useState<Application[]>([])
+  const [applicationType, setApplicationType] = useState('NEW')
+  const [university, setUniversity] = useState('')
+  const [document, setDocument] = useState<File | null>(null)
+  const [applicationMessage, setApplicationMessage] = useState('')
+  const [applicationBusy, setApplicationBusy] = useState(false)
 
-  const openService = (name: string) => {
-    setNotice(`سيتم تفعيل خدمة ${name} وربطها بنظام الطلبات.`)
+  const [stationSearch, setStationSearch] = useState('')
+  const [selectedStation, setSelectedStation] = useState('')
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session)
+      setLoading(false)
+    })
+
+    const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession)
+    })
+
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!session?.user.id) {
+      setApplications([])
+      return
+    }
+
+    loadApplications()
+  }, [session?.user.id])
+
+  async function loadApplications() {
+    if (!session?.user.id) return
+
+    const { data, error } = await supabase
+      .from('student_card_applications')
+      .select('id, application_type, university_name, status, document_path, created_at')
+      .eq('citizen_id', session.user.id)
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      setApplicationMessage('تعذر تحميل الطلبات: ' + error.message)
+      return
+    }
+
+    setApplications((data || []) as Application[])
   }
 
-  const mapSearch = (station: Station) =>
-    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      `محطة الأتوبيس الترددي ${station.name} مصر`
-    )}`
+  async function handleAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setAuthMessage('')
+
+    try {
+      if (authMode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: fullName,
+              phone,
+            },
+          },
+        })
+
+        if (error) throw error
+
+        if (data.session) {
+          setAuthMessage('تم إنشاء الحساب وتسجيل الدخول بنجاح.')
+          setShowAuth(false)
+        } else {
+          setAuthMessage('تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيد التسجيل إذا طُلب منك ذلك.')
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        })
+
+        if (error) throw error
+
+        setAuthMessage('تم تسجيل الدخول بنجاح.')
+        setShowAuth(false)
+      }
+    } catch (error) {
+      setAuthMessage(
+        error instanceof Error ? error.message : 'حدث خطأ أثناء تنفيذ العملية'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleLogout() {
+    const { error } = await supabase.auth.signOut()
+    if (error) {
+      setAuthMessage(error.message)
+      return
+    }
+    setApplications([])
+    setAuthMessage('تم تسجيل الخروج.')
+  }
+
+  async function submitStudentApplication(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!session?.user) {
+      setApplicationMessage('سجل الدخول أولًا.')
+      return
+    }
+
+    if (!document) {
+      setApplicationMessage('من فضلك اختر المستند المطلوب رفعه.')
+      return
+    }
+
+    if (!university.trim()) {
+      setApplicationMessage('اكتب اسم الجامعة.')
+      return
+    }
+
+    setApplicationBusy(true)
+    setApplicationMessage('')
+
+    try {
+      const safeName = document.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+      const filePath = `${session.user.id}/${Date.now()}-${safeName}`
+
+      const { error: uploadError } = await supabase.storage
+        .from('student-documents')
+        .upload(filePath, document, {
+          contentType: document.type || 'application/octet-stream',
+          upsert: false,
+        })
+
+      if (uploadError) throw uploadError
+
+      const { error: insertError } = await supabase
+        .from('student_card_applications')
+        .insert({
+          citizen_id: session.user.id,
+          application_type: applicationType,
+          university_name: university.trim(),
+          document_path: filePath,
+        })
+
+      if (insertError) throw insertError
+
+      setApplicationMessage('تم إرسال طلبك بنجاح.')
+      setUniversity('')
+      setDocument(null)
+
+      const fileInput = window.document.getElementById(
+        'student-document'
+      ) as HTMLInputElement | null
+
+      if (fileInput) fileInput.value = ''
+
+      await loadApplications()
+    } catch (error) {
+      setApplicationMessage(
+        error instanceof Error ? error.message : 'حدث خطأ أثناء إرسال الطلب'
+      )
+    } finally {
+      setApplicationBusy(false)
+    }
+  }
+
+  async function openDocument(path: string) {
+    const { data, error } = await supabase.storage
+      .from('student-documents')
+      .createSignedUrl(path, 60)
+
+    if (error) {
+      setApplicationMessage('تعذر فتح المستند: ' + error.message)
+      return
+    }
+
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
+  }
+
+  const filteredStations = stations.filter((station) =>
+    station.includes(stationSearch.trim())
+  )
+
+  const statusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      PENDING: 'قيد المراجعة',
+      APPROVED: 'تمت الموافقة',
+      REJECTED: 'مرفوض',
+      COMPLETED: 'مكتمل',
+    }
+    return labels[status] || status
+  }
 
   return (
-    <div dir="rtl" className="brt-site">
+    <div className="brt" dir="rtl">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
-        *{box-sizing:border-box}
-        html{scroll-behavior:smooth}
-        body{margin:0}
-        .brt-site{font-family:'Cairo',sans-serif;background:#f3f7fc;color:#102d53;min-height:100vh}
-        .brt-wrap{width:min(1240px,92%);margin:auto}
-        .brt-header{background:#062d5d;color:white;position:relative;z-index:5;box-shadow:0 5px 22px #001c3d25}
-        .brt-nav{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:22px}
-        .brt-brand{display:flex;align-items:center;gap:12px;color:white;text-decoration:none}
-        .brt-brand-mark{width:52px;height:52px;border-radius:15px;background:#fff;color:#0864b8;display:grid;place-items:center;font-size:27px;font-weight:900}
-        .brt-brand strong{font-size:23px;line-height:1.2;display:block;letter-spacing:.5px}
-        .brt-brand small{font-size:11px;color:#c6def8}
-        .brt-links{display:flex;align-items:center;gap:27px}
-        .brt-links a{color:#e8f3ff;text-decoration:none;font-size:13px;font-weight:700;transition:.2s}
-        .brt-links a:hover{color:#54c8ff}
-        .brt-admin{border:1px solid #65bfff;background:#0875cf;color:white;border-radius:30px;padding:11px 19px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
-        .brt-mobile{display:none;background:transparent;color:white;border:0;font-size:27px;cursor:pointer}
-        .brt-hero{position:relative;overflow:hidden;background:#052c5b;color:white;min-height:440px}
-        .brt-hero-grid{display:grid;grid-template-columns:1.08fr .92fr;min-height:440px;align-items:center;gap:20px}
-        .brt-hero-copy{padding:55px 0 65px;position:relative;z-index:2}
-        .brt-eyebrow{display:inline-flex;align-items:center;gap:8px;background:#ffffff17;border:1px solid #ffffff30;color:#a8e6ff;border-radius:30px;padding:8px 15px;font-size:12px;font-weight:800}
-        .brt-hero h1{font-size:clamp(36px,5vw,58px);line-height:1.35;margin:20px 0 13px;font-weight:900}
-        .brt-hero h1 span{color:#55d2ff}
-        .brt-hero-copy p{color:#d6e8fa;font-size:16px;line-height:2;max-width:520px;margin:0 0 25px}
-        .brt-primary{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(110deg,#00a9ed,#0870d5);color:white;text-decoration:none;border:0;border-radius:30px;padding:13px 24px;font:inherit;font-size:14px;font-weight:900;box-shadow:0 10px 25px #008de455;cursor:pointer}
-        .brt-secondary{display:inline-flex;align-items:center;gap:8px;border:1px solid #ffffff70;color:white;text-decoration:none;border-radius:30px;padding:12px 20px;font-size:13px;font-weight:800;margin-right:9px}
-        .brt-hero-photo{height:390px;position:relative;align-self:end;display:flex;align-items:center}
-        .brt-hero-photo:before{content:'';position:absolute;inset:30px -30px 0 0;background:linear-gradient(135deg,#0876c9,#00b6e8);border-radius:45% 18% 0 0;opacity:.28;transform:skewX(-8deg)}
-        .brt-hero-photo img{position:relative;width:100%;height:330px;object-fit:cover;border-radius:28px 28px 0 0;box-shadow:0 20px 50px #00152d80}
-        .brt-photo-note{position:absolute;bottom:15px;right:15px;background:#062d5ddd;color:white;padding:8px 13px;border-radius:20px;font-size:10px}
-        .brt-stats{position:relative;margin-top:-34px;z-index:3}
-        .brt-stats-inner{background:white;border-radius:20px;box-shadow:0 12px 35px #0a37651a;display:grid;grid-template-columns:repeat(4,1fr);padding:19px 12px}
-        .brt-stat{display:flex;align-items:center;justify-content:center;gap:13px;border-left:1px solid #e0eaf4;padding:5px 12px}
-        .brt-stat:last-child{border:0}
-        .brt-stat-icon{width:46px;height:46px;border-radius:14px;background:#e9f5ff;color:#0875c9;display:grid;place-items:center;font-size:23px}
-        .brt-stat strong{display:block;font-size:16px;color:#0a3768}
-        .brt-stat small{font-size:11px;color:#71839b}
-        .brt-section{padding:68px 0 12px}
-        .brt-section-head{text-align:center;margin-bottom:28px}
-        .brt-kicker{font-size:12px;font-weight:900;color:#0786d8}
-        .brt-section-head h2{font-size:29px;margin:5px 0;color:#082f60;font-weight:900}
-        .brt-section-head p{margin:0;color:#71839b;font-size:13px}
-        .brt-service-layout{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-        .brt-service{background:white;border:1px solid #e8eff7;border-radius:17px;padding:22px 19px;min-height:180px;text-align:right;box-shadow:0 5px 18px #173d6510;transition:.22s;cursor:pointer;font-family:inherit;color:inherit}
-        .brt-service:hover{transform:translateY(-5px);box-shadow:0 14px 28px #173d651b;border-color:#9bd8ff}
-        .brt-service-icon{width:51px;height:51px;border-radius:15px;background:#e8f5ff;display:grid;place-items:center;font-size:25px;margin-bottom:13px}
-        .brt-service h3{font-size:16px;margin:0 0 5px;font-weight:900;color:#103765}
-        .brt-service p{font-size:12px;line-height:1.8;color:#77879c;margin:0}
-        .brt-service-more{font-size:11px;color:#0879c9;font-weight:900;display:block;margin-top:12px}
-        .brt-feature{background:linear-gradient(110deg,#06336a,#0878c6);border-radius:23px;color:white;padding:30px;display:flex;align-items:center;justify-content:space-between;gap:20px;overflow:hidden;position:relative}
-        .brt-feature h2{font-size:25px;margin:0 0 7px}
-        .brt-feature p{font-size:13px;color:#d3e9fb;margin:0}
-        .brt-feature .brt-primary{background:white;color:#07518e;box-shadow:none;white-space:nowrap}
-        .brt-stations{display:grid;grid-template-columns:.9fr 1.1fr;gap:22px;align-items:stretch}
-        .brt-station-panel{background:white;border:1px solid #e4edf6;border-radius:20px;padding:23px;box-shadow:0 7px 24px #173d650d}
-        .brt-station-panel h3{font-size:20px;margin:0 0 5px;color:#0a3568}
-        .brt-station-panel>p{font-size:12px;color:#8290a2;margin:0 0 17px}
-        .brt-search{width:100%;border:1px solid #dce7f2;border-radius:12px;padding:13px 15px;font:inherit;font-size:13px;outline:none;background:#f9fbfe}
-        .brt-search:focus{border-color:#159ce6;box-shadow:0 0 0 3px #159ce619}
-        .brt-station-list{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px;max-height:365px;overflow:auto;padding-left:3px}
-        .brt-station{display:flex;align-items:center;gap:9px;border:1px solid #eaf0f7;border-radius:11px;background:#fbfdff;padding:9px;text-align:right;font:inherit;cursor:pointer;color:#24476c;min-width:0}
-        .brt-station:hover,.brt-station.active{background:#eaf6ff;border-color:#65b9ed}
-        .brt-station-num{width:27px;height:27px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;background:#087bce;color:white;font-size:11px;font-weight:900}
-        .brt-station-name{font-size:11px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .brt-map-panel{background:linear-gradient(145deg,#eaf5ff,#d9eafa);border-radius:20px;min-height:460px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
-        .brt-map-art{position:absolute;inset:0;opacity:.55;background-image:linear-gradient(30deg,transparent 47%,#9fc7e7 48%,#9fc7e7 50%,transparent 51%),linear-gradient(120deg,transparent 47%,#b3d3ec 48%,#b3d3ec 50%,transparent 51%);background-size:90px 90px}
-        .brt-map-content{position:relative;z-index:1}
-        .brt-map-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-        .brt-map-top h3{font-size:20px;margin:0;color:#07356b}
-        .brt-map-top span{font-size:11px;background:white;padding:7px 12px;border-radius:20px;color:#0874bd;font-weight:900}
-        .brt-route-visual{position:relative;min-height:230px;display:flex;align-items:center;justify-content:center}
-        .brt-route-line{width:78%;height:5px;background:#1688d4;border-radius:20px;transform:rotate(-13deg);position:absolute;box-shadow:0 0 0 5px #1688d41a}
-        .brt-route-dot{position:absolute;width:17px;height:17px;background:#fff;border:5px solid #087bd0;border-radius:50%;box-shadow:0 3px 9px #164f7b40}
-        .brt-route-dot:nth-child(2){top:35%;right:17%}
-        .brt-route-dot:nth-child(3){top:53%;right:34%}
-        .brt-route-dot:nth-child(4){top:62%;right:51%}
-        .brt-route-dot:nth-child(5){top:72%;right:69%}
-        .brt-route-dot:nth-child(6){top:79%;right:84%}
-        .brt-selected{background:white;border:1px solid #d8e9f8;border-radius:15px;padding:15px;box-shadow:0 5px 15px #0d3b6610}
-        .brt-selected strong{display:block;font-size:14px;color:#0a3567}
-        .brt-selected small{display:block;color:#8291a2;font-size:11px;margin:4px 0 10px}
-        .brt-map-link{display:inline-flex;background:#0874c4;color:white;text-decoration:none;border-radius:25px;padding:9px 15px;font-size:11px;font-weight:900}
-        .brt-map-warning{font-size:10px;color:#71869b;margin-top:9px;line-height:1.7}
-        .brt-footer{margin-top:65px;background:#052b59;color:white;padding:27px 0}
-        .brt-footer-inner{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
-        .brt-footer strong{font-size:17px}
-        .brt-footer p{font-size:11px;color:#c2d9ee;margin:4px 0 0}
-        .brt-footer small{font-size:10px;color:#b9cfe4}
-        .brt-modal-back{position:fixed;inset:0;background:#00172dbb;z-index:20;display:grid;place-items:center;padding:20px}
-        .brt-modal{background:white;border-radius:20px;padding:25px;width:min(420px,100%);box-shadow:0 20px 70px #00152d55}
-        .brt-modal h3{margin:0 0 9px;color:#0a3567}
-        .brt-modal p{font-size:13px;color:#71839a;line-height:1.8}
-        .brt-modal button{border:0;background:#0875c8;color:white;padding:10px 20px;border-radius:25px;font:inherit;font-weight:800;cursor:pointer}
-        @media(max-width:900px){
-          .brt-links{gap:13px}.brt-links a{font-size:11px}
-          .brt-hero-grid{grid-template-columns:1fr 1fr}
-          .brt-service-layout{grid-template-columns:repeat(2,1fr)}
-          .brt-stats-inner{grid-template-columns:repeat(2,1fr);gap:10px}
-          .brt-stat:nth-child(2){border:0}
-          .brt-stations{grid-template-columns:1fr}
-        }
-        @media(max-width:620px){
-          .brt-wrap{width:91%}
-          .brt-nav{min-height:70px}
-          .brt-brand strong{font-size:19px}
-          .brt-mobile{display:block}
-          .brt-links{display:none;position:absolute;top:70px;right:4.5%;left:4.5%;background:#073365;padding:18px;border-radius:14px;flex-direction:column;align-items:stretch;box-shadow:0 12px 25px #00172d55}
-          .brt-links.open{display:flex}
-          .brt-links a{font-size:13px;padding:6px}
-          .brt-admin{padding:9px 12px;font-size:11px}
-          .brt-hero-grid{grid-template-columns:1fr;gap:0}
-          .brt-hero-copy{padding:40px 0 10px}
-          .brt-hero h1{font-size:37px}
-          .brt-hero-copy p{font-size:13px}
-          .brt-hero-photo{height:230px;align-self:auto}
-          .brt-hero-photo img{height:210px;border-radius:18px 18px 0 0}
-          .brt-stats{margin-top:-15px}
-          .brt-stats-inner{padding:12px 5px}
-          .brt-stat{justify-content:flex-start;padding:7px;border:0}
-          .brt-stat-icon{width:37px;height:37px;font-size:18px}
-          .brt-stat strong{font-size:12px}
-          .brt-stat small{font-size:9px}
-          .brt-section{padding-top:48px}
-          .brt-section-head h2{font-size:23px}
-          .brt-service-layout{gap:10px}
-          .brt-service{padding:15px 12px;min-height:165px}
-          .brt-service h3{font-size:13px}
-          .brt-service p{font-size:10px}
-          .brt-feature{padding:22px;display:block}
-          .brt-feature h2{font-size:20px}
-          .brt-feature .brt-primary{margin-top:17px}
-          .brt-station-panel{padding:16px}
-          .brt-station-list{grid-template-columns:1fr}
-          .brt-map-panel{min-height:390px;padding:17px}
-          .brt-footer-inner{display:block;text-align:center}
-          .brt-footer small{display:block;margin-top:15px}
-        }
+        * { box-sizing: border-box; }
+        body { margin: 0; }
+        .brt { font-family: 'Cairo', sans-serif; color: #142b45; background: #f4f7fb; min-height: 100vh; }
+        .brt button, .brt input, .brt select { font: inherit; }
+        .top { background: #092b50; color: white; padding: 13px 6%; display:flex; align-items:center; justify-content:space-between; gap:15px; flex-wrap:wrap; }
+        .brand { font-size:23px; font-weight:900; letter-spacing:.5px; }
+        .brand span { color:#49b8f1; }
+        .top-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        .btn { border:0; border-radius:9px; padding:10px 17px; cursor:pointer; font-weight:800; }
+        .btn-blue { background:#087fc1; color:white; }
+        .btn-light { background:white; color:#10385d; }
+        .btn-outline { border:1px solid #c8d7e6; color:#17456d; background:white; }
+        .hero { min-height:410px; background:linear-gradient(90deg,rgba(4,29,54,.94),rgba(4,35,64,.60)),url('https://www.presidency.eg/media/252284/brt9jpg.jpg?mode=crop&width=1600') center/cover; display:flex; align-items:center; padding:55px 8%; color:white; }
+        .hero-content { max-width:650px; }
+        .hero small { color:#69caff; font-weight:800; letter-spacing:2px; }
+        .hero h1 { font-size:clamp(32px,5vw,54px); line-height:1.4; margin:12px 0; font-weight:900; }
+        .hero p { font-size:17px; line-height:2; color:#e2edf6; max-width:580px; }
+        .section { padding:48px 6%; }
+        .section-title { font-size:27px; font-weight:900; margin:0 0 8px; color:#102f50; }
+        .section-sub { color:#6d8093; margin:0 0 25px; }
+        .services { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; }
+        .service { background:white; padding:23px; border-radius:15px; border:1px solid #e3ebf2; box-shadow:0 5px 20px #12395c0b; }
+        .service-icon { font-size:30px; }
+        .service h3 { margin:10px 0 5px; font-size:18px; }
+        .service p { color:#718397; margin:0; font-size:14px; line-height:1.8; }
+        .panel { background:white; padding:25px; border-radius:16px; border:1px solid #e2eaf2; margin-top:22px; }
+        .field { width:100%; border:1px solid #d4e0ea; padding:12px 13px; border-radius:9px; background:white; margin:7px 0 14px; outline:none; }
+        .field:focus { border-color:#0786c9; box-shadow:0 0 0 3px #0786c91c; }
+        .form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+        .brt label { font-weight:700; font-size:14px; }
+        .message { padding:12px; border-radius:9px; background:#eef6fc; color:#14517b; margin-top:12px; overflow-wrap:anywhere; }
+        .station-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+        .station { background:white; border:1px solid #e0e8f0; padding:13px; border-radius:10px; text-align:right; cursor:pointer; color:#24435f; }
+        .station.active { border-color:#0786c9; background:#eef8ff; }
+        .station small { color:#8a9aab; display:block; }
+        .app-row { border:1px solid #e0e8f0; padding:14px; border-radius:10px; margin-top:10px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+        .pill { background:#edf5fb; color:#17517a; padding:5px 10px; border-radius:20px; font-size:12px; font-weight:800; }
+        .footer { background:#092b50; color:#d7e4ef; padding:28px 6%; text-align:center; line-height:2; }
+        .modal-back { position:fixed; inset:0; background:#061c32a8; display:grid; place-items:center; padding:18px; z-index:10; }
+        .modal { width:min(100%,470px); background:white; padding:25px; border-radius:16px; max-height:90vh; overflow:auto; }
+        @media(max-width:600px) { .hero { min-height:360px; padding:38px 6%; } .section { padding:35px 5%; } .top { padding:13px 5%; } }
       `}</style>
 
-      <header className="brt-header">
-        <div className="brt-wrap brt-nav">
-          <a href="#home" className="brt-brand">
-            <span className="brt-brand-mark">B</span>
-            <span>
-              <strong>BRT SMART</strong>
-              <small>المنظومة الرقمية الذكية للأتوبيس الترددي</small>
-            </span>
-          </a>
-
-          <button className="brt-mobile" onClick={() => setMenuOpen(!menuOpen)} aria-label="القائمة">☰</button>
-
-          <nav className={`brt-links ${menuOpen ? 'open' : ''}`}>
-            <a href="#home" onClick={() => setMenuOpen(false)}>الرئيسية</a>
-            <a href="#services" onClick={() => setMenuOpen(false)}>الخدمات الإلكترونية</a>
-            <a href="#stations" onClick={() => setMenuOpen(false)}>المحطات و GPS</a>
-            <a href="#about" onClick={() => setMenuOpen(false)}>عن المنظومة</a>
-          </nav>
-
-          <button className="brt-admin" onClick={onAdminClick}>🔐 دخول الإدارة</button>
+      <header className="top">
+        <div className="brand">BRT <span>SMART</span></div>
+        <div className="top-actions">
+          {session ? (
+            <>
+              <span>مرحبًا بك</span>
+              <button className="btn btn-light" onClick={handleLogout}>تسجيل الخروج</button>
+            </>
+          ) : (
+            <button className="btn btn-light" onClick={() => {
+              setAuthMode('login')
+              setShowAuth(true)
+              setAuthMessage('')
+            }}>
+              دخول المواطنين
+            </button>
+          )}
+          <button className="btn btn-blue" onClick={onAdminClick}>
+            دخول الإدارة
+          </button>
         </div>
       </header>
 
-      <main>
-        <section className="brt-hero" id="home">
-          <div className="brt-wrap brt-hero-grid">
-            <div className="brt-hero-copy">
-              <span className="brt-eyebrow">✦ منظومة رقمية لخدمات الأتوبيس الترددي</span>
-              <h1>تنقّل أذكى...<br /><span>وخدمات أسهل</span></h1>
-              <p>
-                بوابتك الرقمية لخدمات الأتوبيس الترددي. احجز تذكرتك،
-                وتابع طلباتك، واكتشف المحطات والخدمات من مكان واحد.
-              </p>
-              <a href="#services" className="brt-primary">اكتشف الخدمات <span>←</span></a>
-              <a href="#stations" className="brt-secondary">دليل المحطات</a>
+      <section className="hero">
+        <div className="hero-content">
+          <small>BRT SMART • DIGITAL SERVICES</small>
+          <h1>رحلتك أذكى وأسهل<br />مع الأتوبيس الترددي</h1>
+          <p>
+            بوابتك الرقمية لخدمات الأتوبيس الترددي بالقاهرة.
+            احجز خدماتك، تابع طلباتك، وتعرّف على المحطات من مكان واحد.
+          </p>
+          <button className="btn btn-blue" onClick={() => {
+            document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' })
+          }}>
+            اكتشف الخدمات
+          </button>
+        </div>
+      </section>
+
+      <section className="section" id="services">
+        <h2 className="section-title">خدمات BRT SMART</h2>
+        <p className="section-sub">كل خدماتك في بوابة رقمية واحدة</p>
+        <div className="services">
+          {services.map(([icon, title, description]) => (
+            <div className="service" key={title}>
+              <div className="service-icon">{icon}</div>
+              <h3>{title}</h3>
+              <p>{description}</p>
+              {title === 'حجز كارنيهات الطلاب' && (
+                <button className="btn btn-blue" style={{ marginTop: 15 }} onClick={() => {
+                  document.getElementById('student-cards')?.scrollIntoView({ behavior: 'smooth' })
+                }}>
+                  تقديم طلب
+                </button>
+              )}
+              {title === 'دليل المحطات' && (
+                <button className="btn btn-outline" style={{ marginTop: 15 }} onClick={() => {
+                  document.getElementById('stations')?.scrollIntoView({ behavior: 'smooth' })
+                }}>
+                  عرض المحطات
+                </button>
+              )}
+              {title !== 'حجز كارنيهات الطلاب' && title !== 'دليل المحطات' && (
+                <p style={{ marginTop: 12, color: '#087fc1', fontWeight: 800 }}>قريبًا</p>
+              )}
             </div>
+          ))}
+        </div>
+      </section>
 
-            <div className="brt-hero-photo">
-              <img
-                src="https://www.presidency.eg/media/252284/brt9jpg.jpg?mode=crop&width=1600"
-                alt="الأتوبيس الترددي BRT"
-                onError={e => {
-                  e.currentTarget.style.display = 'none'
-                }}
-              />
-              <span className="brt-photo-note">الأتوبيس الترددي BRT – القاهرة</span>
-            </div>
+      <section className="section" id="student-cards" style={{ background: '#edf3f8' }}>
+        <h2 className="section-title">حجز كارنيهات الطلاب</h2>
+        <p className="section-sub">تقديم طلب إصدار كارنيه جديد أو تجديد كارنيه قائم ومتابعة حالة الطلب</p>
+
+        {!session ? (
+          <div className="panel">
+            <h3>سجّل الدخول للاستفادة من الخدمة</h3>
+            <p>يجب إنشاء حساب مواطن أو تسجيل الدخول قبل تقديم طلب كارنيه الطالب.</p>
+            <button className="btn btn-blue" onClick={() => {
+              setAuthMode('login')
+              setShowAuth(true)
+            }}>تسجيل الدخول / إنشاء حساب</button>
           </div>
-        </section>
-
-        <section className="brt-wrap brt-stats">
-          <div className="brt-stats-inner">
-            <div className="brt-stat"><span className="brt-stat-icon">📍</span><span><strong>29 محطة</strong><small>على مسار الأتوبيس الترددي</small></span></div>
-            <div className="brt-stat"><span className="brt-stat-icon">🎓</span><span><strong>خدمات الطلاب</strong><small>حجز كارنيهات الطلاب</small></span></div>
-            <div className="brt-stat"><span className="brt-stat-icon">⚡</span><span><strong>خدمات إلكترونية</strong><small>سهولة في تقديم الطلبات</small></span></div>
-            <div className="brt-stat"><span className="brt-stat-icon">🎧</span><span><strong>دعم ومساعدة</strong><small>مساندة أثناء الرحلة</small></span></div>
-          </div>
-        </section>
-
-        <section className="brt-wrap brt-section" id="services">
-          <div className="brt-section-head">
-            <span className="brt-kicker">خدماتنا الإلكترونية</span>
-            <h2>كل خدمات BRT في مكان واحد</h2>
-            <p>خدمات رقمية متكاملة للمواطنين والطلاب</p>
-          </div>
-
-          <div className="brt-service-layout">
-            {services.map(service => (
-              <button className="brt-service" key={service.title} onClick={() => openService(service.title)}>
-                <span className="brt-service-icon">{service.icon}</span>
-                <h3>{service.title}</h3>
-                <p>{service.desc}</p>
-                <span className="brt-service-more">اكتشف الخدمة ←</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="brt-wrap" style={{ paddingTop: 35 }} id="about">
-          <div className="brt-feature">
-            <div>
-              <h2>رحلتك تبدأ بخطوة ذكية</h2>
-              <p>منصة واحدة تساعدك على الوصول إلى خدمات الأتوبيس الترددي بسهولة.</p>
-            </div>
-            <a href="#stations" className="brt-primary">استكشف المحطات ←</a>
-          </div>
-        </section>
-
-        <section className="brt-wrap brt-section" id="stations">
-          <div className="brt-section-head">
-            <span className="brt-kicker">دليل المحطات</span>
-            <h2>محطات الأتوبيس الترددي</h2>
-            <p>ابحث عن محطتك، واخترها لعرض خيارات الموقع والاتجاهات</p>
-          </div>
-
-          <div className="brt-stations">
-            <div className="brt-station-panel">
-              <h3>دليل محطات BRT</h3>
-              <p>ابحث باسم المحطة أو اخترها من القائمة</p>
-              <input
-                className="brt-search"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="اكتب اسم المحطة..."
-                aria-label="ابحث عن محطة"
-              />
-
-              <div className="brt-station-list">
-                {filteredStations.map(station => (
-                  <button
-                    key={station.id}
-                    className={`brt-station ${selected?.id === station.id ? 'active' : ''}`}
-                    onClick={() => setSelected(station)}
-                  >
-                    <span className="brt-station-num">{station.id}</span>
-                    <span className="brt-station-name">{station.name}</span>
-                  </button>
-                ))}
-                {filteredStations.length === 0 && <p>لا توجد محطة بهذا الاسم.</p>}
+        ) : (
+          <div className="panel">
+            <h3>طلب جديد</h3>
+            <form onSubmit={submitStudentApplication}>
+              <div className="form-grid">
+                <div>
+                  <label>نوع الطلب</label>
+                  <select className="field" value={applicationType} onChange={(e) => setApplicationType(e.target.value)}>
+                    <option value="NEW">إصدار كارنيه جديد</option>
+                    <option value="RENEW">تجديد كارنيه</option>
+                  </select>
+                </div>
+                <div>
+                  <label>اسم الجامعة</label>
+                  <input className="field" value={university} onChange={(e) => setUniversity(e.target.value)} placeholder="اكتب اسم الجامعة" required />
+                </div>
               </div>
-            </div>
+              <label>المستند المطلوب</label>
+              <input
+                id="student-document"
+                className="field"
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                onChange={(e) => setDocument(e.target.files?.[0] || null)}
+                required
+              />
+              <p style={{ color: '#77899a', fontSize: 13 }}>الصيغ المدعومة: PDF وJPG وPNG. اختر المستند الصحيح قبل الإرسال.</p>
+              <button className="btn btn-blue" type="submit" disabled={applicationBusy}>
+                {applicationBusy ? 'جارٍ إرسال الطلب...' : 'إرسال الطلب'}
+              </button>
+            </form>
+            {applicationMessage && <div className="message">{applicationMessage}</div>}
 
-            <div className="brt-map-panel">
-              <div className="brt-map-art" />
-              <div className="brt-map-content">
-                <div className="brt-map-top">
-                  <h3>خريطة المحطات و GPS</h3>
-                  <span>29 محطة</span>
-                </div>
-                <div className="brt-route-visual">
-                  <div className="brt-route-line" />
-                  <i className="brt-route-dot" />
-                  <i className="brt-route-dot" />
-                  <i className="brt-route-dot" />
-                  <i className="brt-route-dot" />
-                  <i className="brt-route-dot" />
-                </div>
-                <div className="brt-selected">
-                  <strong>{selected ? `محطة ${selected.name}` : 'اختر محطة من القائمة'}</strong>
-                  <small>
-                    {selected
-                      ? `رقم المحطة ${selected.id} – يمكنك فتح البحث عن موقعها على خرائط Google`
-                      : 'سيظهر هنا رابط موقع المحطة بعد اختيارها'}
-                  </small>
-                  {selected && (
-                    <a className="brt-map-link" href={mapSearch(selected)} target="_blank" rel="noreferrer">
-                      📍 افتح المحطة على خرائط Google
-                    </a>
-                  )}
-                  <div className="brt-map-warning">
-                    تنبيه: الخريطة التخطيطية للعرض فقط. يلزم إدخال واعتماد إحداثيات GPS الدقيقة لكل محطة قبل عرض موقعها الجغرافي المؤكد.
+            <div style={{ marginTop: 30 }}>
+              <h3>طلباتي السابقة</h3>
+              {applications.length === 0 ? (
+                <p style={{ color: '#77899a' }}>لا توجد طلبات حتى الآن.</p>
+              ) : applications.map((app) => (
+                <div className="app-row" key={app.id}>
+                  <div>
+                    <strong>{app.application_type === 'RENEW' ? 'تجديد كارنيه' : 'إصدار كارنيه جديد'}</strong>
+                    <div style={{ color: '#77899a', fontSize: 13 }}>{app.university_name || 'لم يتم تحديد الجامعة'}</div>
+                    <div style={{ color: '#77899a', fontSize: 12 }}>
+                      {new Date(app.created_at).toLocaleDateString('ar-EG')}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className="pill">{statusLabel(app.status)}</span>
+                    {app.document_path && (
+                      <button className="btn btn-outline" onClick={() => openDocument(app.document_path!)}>
+                        عرض المستند
+                      </button>
+                    )}
                   </div>
                 </div>
-              </div>
+              ))}
             </div>
           </div>
-        </section>
-      </main>
+        )}
+      </section>
 
-      <footer className="brt-footer">
-        <div className="brt-wrap brt-footer-inner">
-          <div>
-            <strong>BRT SMART</strong>
-            <p>المنظومة الرقمية الذكية لخدمات الأتوبيس الترددي</p>
-          </div>
-          <small>© BRT SMART – جميع الحقوق محفوظة</small>
+      <section className="section" id="stations">
+        <h2 className="section-title">دليل محطات الأتوبيس الترددي</h2>
+        <p className="section-sub">ابحث عن أي محطة من المحطات الـ29</p>
+        <input
+          className="field"
+          style={{ maxWidth: 450 }}
+          value={stationSearch}
+          onChange={(e) => setStationSearch(e.target.value)}
+          placeholder="ابحث باسم المحطة..."
+        />
+        <div className="station-grid">
+          {filteredStations.map((station) => (
+            <button
+              className={`station ${selectedStation === station ? 'active' : ''}`}
+              key={station}
+              onClick={() => setSelectedStation(station)}
+            >
+              <small>محطة رقم {stations.indexOf(station) + 1}</small>
+              <strong>{station}</strong>
+            </button>
+          ))}
         </div>
+
+        {selectedStation && (
+          <div className="panel">
+            <h3>{selectedStation}</h3>
+            <p>إحداثيات GPS الدقيقة لهذه المحطة لم تُعتمد بعد.</p>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedStation + ' BRT Cairo Egypt')}`}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: '#087fc1', fontWeight: 800 }}
+            >
+              البحث عن المحطة على خرائط Google
+            </a>
+          </div>
+        )}
+      </section>
+
+      <footer className="footer">
+        <strong>BRT SMART</strong>
+        <div>المنظومة الرقمية الذكية لخدمات وإدارة الأتوبيس الترددي</div>
+        <small>بوابة خدمات رقمية مستقلة — ليست موقعًا حكوميًا رسميًا</small>
       </footer>
 
-      {notice && (
-        <div className="brt-modal-back" onClick={() => setNotice('')}>
-          <div className="brt-modal" onClick={e => e.stopPropagation()}>
-            <h3>خدمات BRT SMART</h3>
-            <p>{notice}</p>
-            <button onClick={() => setNotice('')}>حسنًا</button>
+      {showAuth && (
+        <div className="modal-back" onClick={() => setShowAuth(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 style={{ margin: 0 }}>{authMode === 'login' ? 'دخول المواطنين' : 'إنشاء حساب مواطن'}</h2>
+              <button className="btn btn-outline" onClick={() => setShowAuth(false)}>إغلاق</button>
+            </div>
+
+            <form onSubmit={handleAuth} style={{ marginTop: 20 }}>
+              {authMode === 'signup' && (
+                <>
+                  <label>الاسم بالكامل</label>
+                  <input className="field" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                  <label>رقم الهاتف</label>
+                  <input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                </>
+              )}
+              <label>البريد الإلكتروني</label>
+              <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <label>كلمة المرور</label>
+              <input className="field" type="password" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <button className="btn btn-blue" style={{ width: '100%' }} type="submit" disabled={busy}>
+                {busy ? 'جارٍ التنفيذ...' : authMode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب'}
+              </button>
+            </form>
+
+            <p style={{ textAlign: 'center', marginTop: 18 }}>
+              {authMode === 'login' ? 'ليس لديك حساب؟' : 'لديك حساب بالفعل؟'}
+              {' '}
+              <button
+                className="btn btn-outline"
+                onClick={() => {
+                  setAuthMode(authMode === 'login' ? 'signup' : 'login')
+                  setAuthMessage('')
+                }}
+              >
+                {authMode === 'login' ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}
+              </button>
+            </p>
+            {authMessage && <div className="message">{authMessage}</div>}
           </div>
+        </div>
+      )}
+
+      {loading && (
+        <div style={{ position: 'fixed', bottom: 15, left: 15, background: '#092b50', color: 'white', padding: 10, borderRadius: 8 }}>
+          جارٍ تحميل الحساب...
         </div>
       )}
     </div>
