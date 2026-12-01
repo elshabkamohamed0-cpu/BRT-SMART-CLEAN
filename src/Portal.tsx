@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import {
+  ArrowLeft, BusFront, MapPin, Ticket, GraduationCap, MessageSquare,
+  Lightbulb, Search, BriefcaseBusiness, Accessibility, PackageSearch,
+  ShieldCheck, LogIn, LogOut, Navigation, ChevronLeft, X
+} from 'lucide-react'
 import { supabase } from './lib/supabase'
 
 type Station = {
@@ -8,599 +14,323 @@ type Station = {
   latitude: number | null
   longitude: number | null
   gps_verified: boolean
-  is_active?: boolean
 }
+type Profile = { id: string; full_name: string; role: string; is_active: boolean }
 
-type Profile = {
-  id: string
-  full_name: string
-  role: string
-  is_active: boolean
-}
+const STATION_NAMES = [
+  'إسكندرية الزراعي', 'أحمد عبد الرحيم', 'شبرا / بنها', 'بهتيم', 'مسطرد',
+  'الخصوص', 'المرج', 'محمد نجيب', 'مؤسسة الزكاة', 'إبراهيم عرابي', 'السلام',
+  'عدلي منصور', 'طريق السويس', 'أكاديمية الشرطة', 'المشير طنطاوي', 'الجولف',
+  'المعادي', 'زهراء المعادي', 'المقطم', 'الأوتوستراد', 'الجزائر', 'الإمامين',
+  'الزهراء', 'البحر الأعظم', 'العمرانية', 'الطالبية', 'المريوطية', 'المنصورية',
+  'صن كابيتال'
+]
 
 const SERVICES = [
-  { id: 'complaint', icon: '📢', title: 'تقديم شكوى', desc: 'أرسل شكواك وتابع حالة البلاغ' },
-  { id: 'student', icon: '🎓', title: 'حجز كارنيهات الطلاب', desc: 'إصدار أو تجديد كارنيه الطالب' },
-  { id: 'ticket', icon: '🎫', title: 'حجز التذاكر', desc: 'خدمة التذاكر الإلكترونية' },
-  { id: 'suggestion', icon: '💡', title: 'المقترحات', desc: 'شاركنا أفكارك لتطوير الخدمة' },
-  { id: 'lost', icon: '🔎', title: 'المفقودات والمعثورات', desc: 'الإبلاغ عن شيء مفقود أو العثور عليه' },
-  { id: 'assistance', icon: '♿', title: 'طلب المساعدة', desc: 'مساعدة كبار السن وذوي الإعاقة' },
-  { id: 'jobs', icon: '💼', title: 'الوظائف', desc: 'التقديم للفرص الوظيفية' },
+  { id: 'ticket', title: 'حجز التذاكر', desc: 'خدمات التذاكر الإلكترونية', icon: Ticket },
+  { id: 'student', title: 'حجز كارنيهات الطلاب', desc: 'إصدار كارنيه جديد أو تجديده', icon: GraduationCap },
+  { id: 'complaint', title: 'تقديم شكوى', desc: 'إرسال شكوى ومتابعة الطلب', icon: MessageSquare },
+  { id: 'suggestion', title: 'إرسال مقترح', desc: 'شاركنا أفكارك ومقترحاتك', icon: Lightbulb },
+  { id: 'lost', title: 'المفقودات والمعثورات', desc: 'الإبلاغ عن المفقودات', icon: PackageSearch },
+  { id: 'assistance', title: 'طلب المساعدة', desc: 'خدمات مساندة للركاب', icon: Accessibility },
+  { id: 'jobs', title: 'الوظائف والتوظيف', desc: 'التقديم للفرص الوظيفية', icon: BriefcaseBusiness },
 ]
 
 export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
   const [stations, setStations] = useState<Station[]>([])
-  const [profile, setProfile] = useState<Profile | null>(null)
   const [user, setUser] = useState<any>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
   const [authOpen, setAuthOpen] = useState(false)
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  const [register, setRegister] = useState(false)
   const [service, setService] = useState('')
-  const [selectedStation, setSelectedStation] = useState('')
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [search, setSearch] = useState('')
-  const [gpsStation, setGpsStation] = useState('')
-  const [gpsLat, setGpsLat] = useState('')
-  const [gpsLng, setGpsLng] = useState('')
+  const [selectedStation, setSelectedStation] = useState<Station | null>(null)
+  const [stationSearch, setStationSearch] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
-
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [gpsStation, setGpsStation] = useState('')
+  const [latitude, setLatitude] = useState('')
+  const [longitude, setLongitude] = useState('')
   const isOwner = profile?.role?.toUpperCase() === 'OWNER'
 
-  useEffect(() => {
-    loadInitial()
-    const { data } = supabase.auth.onAuthStateChange(() => {
-      loadInitial()
-    })
-    return () => data.subscription.unsubscribe()
-  }, [])
-
-  async function loadInitial() {
-    setLoading(true)
-    const { data: auth } = await supabase.auth.getUser()
-    const currentUser = auth.user
-    setUser(currentUser || null)
-
+  async function loadData() {
+    const { data: authData } = await supabase.auth.getUser()
+    const currentUser = authData.user ?? null
+    setUser(currentUser)
     if (currentUser) {
-      const { data } = await supabase
-        .from('profiles')
-        .select('id,full_name,role,is_active')
-        .eq('id', currentUser.id)
-        .maybeSingle()
+      const { data } = await supabase.from('profiles')
+        .select('id,full_name,role,is_active').eq('id', currentUser.id).maybeSingle()
       setProfile(data as Profile | null)
-    } else {
-      setProfile(null)
-    }
+    } else setProfile(null)
 
-    const { data: stationRows } = await supabase
-      .from('stations')
-      .select('id,station_number,name,latitude,longitude,gps_verified,is_active')
-      .order('station_number', { ascending: true })
-
-    setStations((stationRows || []) as Station[])
+    const { data: rows } = await supabase.from('stations')
+      .select('id,station_number,name,latitude,longitude,gps_verified')
+      .order('station_number')
+    setStations((rows ?? []) as Station[])
     setLoading(false)
   }
 
-  const filteredStations = useMemo(() => {
-    const q = search.trim()
-    if (!q) return stations
-    return stations.filter(s =>
-      s.name.includes(q) || String(s.station_number).includes(q)
-    )
-  }, [stations, search])
+  useEffect(() => {
+    void loadData()
+    const { data: listener } = supabase.auth.onAuthStateChange(() => { void loadData() })
+    return () => listener.subscription.unsubscribe()
+  }, [])
 
-  const activeGpsStation = stations.find(s => s.id === gpsStation)
-  const hasCoordinates = (s: Station) =>
-    s.gps_verified && s.latitude !== null && s.longitude !== null
+  const stationDirectory = useMemo(() => STATION_NAMES.map((name, index) => {
+    const number = index + 1
+    const saved = stations.find(s => s.station_number === number)
+    return {
+      number, name, id: saved?.id ?? '',
+      latitude: saved?.latitude ?? null,
+      longitude: saved?.longitude ?? null,
+      gps_verified: saved?.gps_verified ?? false,
+    }
+  }), [stations])
+
+  const filteredStations = stationDirectory.filter(s =>
+    s.name.includes(stationSearch.trim()) || String(s.number).includes(stationSearch.trim())
+  )
 
   function openService(id: string) {
-    setError('')
-    setMessage('')
-    setService(id)
+    setService(id); setNotice(''); setError('')
     if (!user) setAuthOpen(true)
   }
 
-  async function authenticate(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-
+  async function handleAuth(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setBusy(true); setError('')
     try {
-      if (authMode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: authEmail,
-          password: authPassword,
-        })
-        if (error) throw error
-      } else {
+      if (register) {
         const { error } = await supabase.auth.signUp({
-          email: authEmail,
-          password: authPassword,
-          options: { data: { full_name: fullName, phone } },
+          email: authEmail, password: authPassword,
+          options: { data: { full_name: fullName, phone } }
         })
         if (error) throw error
+        setNotice('تم إنشاء الحساب. إذا طُلب تأكيد البريد الإلكتروني، راجع بريدك لإتمام التسجيل.')
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
+        if (error) throw error
+        setAuthOpen(false); await loadData()
       }
-
-      setAuthOpen(false)
-      await loadInitial()
-    } catch (e: any) {
-      setError(e.message || 'تعذر تسجيل الدخول')
-    } finally {
-      setBusy(false)
-    }
+    } catch (e: any) { setError(e.message || 'تعذر إتمام العملية.') }
+    finally { setBusy(false) }
   }
 
-  async function submitService(e: React.FormEvent<HTMLFormElement>) {
+  async function handleLogout() {
+    await supabase.auth.signOut()
+    setUser(null); setProfile(null)
+  }
+
+  async function submitRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!user) {
-      setAuthOpen(true)
-      return
-    }
-
-    setBusy(true)
-    setError('')
-    setMessage('')
-
+    if (!user) { setAuthOpen(true); return }
+    setBusy(true); setError(''); setNotice('')
     const form = new FormData(e.currentTarget)
     const stationId = String(form.get('station_id') || '') || null
-
+    const description = String(form.get('description') || '')
     try {
       if (service === 'complaint') {
         const { error } = await supabase.from('reports').insert({
-          citizen_id: user.id,
-          station_id: stationId,
-          category: String(form.get('category')),
-          subject: String(form.get('subject')),
-          description: String(form.get('description')),
-          status: 'NEW',
+          citizen_id: user.id, station_id: stationId, category: String(form.get('category')),
+          subject: String(form.get('subject')), description, status: 'NEW'
         })
         if (error) throw error
-      }
-
-      if (service === 'suggestion') {
+      } else if (service === 'suggestion') {
         const { error } = await supabase.from('suggestions').insert({
-          citizen_id: user.id,
-          subject: String(form.get('subject')),
-          message: String(form.get('description')),
+          citizen_id: user.id, subject: String(form.get('subject')), message: description
         })
         if (error) throw error
-      }
-
-      if (service === 'lost') {
+      } else if (service === 'lost') {
         const { error } = await supabase.from('lost_found').insert({
-          citizen_id: user.id,
-          station_id: stationId,
-          item_name: String(form.get('item_name')),
-          description: String(form.get('description')),
-          item_type: String(form.get('item_type')),
-          contact_phone: String(form.get('phone')),
+          citizen_id: user.id, station_id: stationId, item_name: String(form.get('item_name')),
+          description, item_type: String(form.get('item_type')), contact_phone: String(form.get('contact_phone'))
         })
         if (error) throw error
-      }
-
-      if (service === 'assistance') {
+      } else if (service === 'assistance') {
         const { error } = await supabase.from('assistance_requests').insert({
-          citizen_id: user.id,
-          station_id: stationId,
-          assistance_type: String(form.get('assistance_type')),
-          details: String(form.get('description')),
+          citizen_id: user.id, station_id: stationId,
+          assistance_type: String(form.get('assistance_type')), details: description
         })
         if (error) throw error
-      }
-
-      if (service === 'student') {
+      } else if (service === 'student') {
         const file = form.get('document') as File
-        if (!file || !file.size) throw new Error('من فضلك أرفق المستند المطلوب')
-
+        if (!file?.size) throw new Error('يرجى إرفاق المستند المطلوب.')
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
         const path = `${user.id}/${Date.now()}-${safeName}`
-
-        const { error: uploadError } = await supabase.storage
-          .from('student-documents')
-          .upload(path, file, { upsert: false })
-
+        const { error: uploadError } = await supabase.storage.from('student-documents').upload(path, file)
         if (uploadError) throw uploadError
-
         const { error } = await supabase.from('student_card_applications').insert({
-          citizen_id: user.id,
-          application_type: String(form.get('application_type')),
-          university_name: String(form.get('university_name')),
-          document_path: path,
-          status: 'PENDING',
+          citizen_id: user.id, application_type: String(form.get('application_type')),
+          university_name: String(form.get('university_name')), document_path: path, status: 'PENDING'
         })
         if (error) throw error
-      }
+      } else throw new Error('هذه الخدمة لم يتم تفعيلها إلكترونيًا بعد.')
 
-      setMessage('تم استلام طلبك بنجاح. يمكنك متابعة حالته من حسابك.')
+      setNotice('تم استلام طلبك بنجاح.')
       e.currentTarget.reset()
-    } catch (e: any) {
-      setError(e.message || 'تعذر إرسال الطلب. حاول مرة أخرى.')
-    } finally {
-      setBusy(false)
-    }
+    } catch (e: any) { setError(e.message || 'تعذر إرسال الطلب. يرجى المحاولة مرة أخرى.') }
+    finally { setBusy(false) }
   }
 
-  async function saveGps(e: React.FormEvent) {
+  async function saveGps(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!isOwner || !gpsStation) return
-
-    const lat = Number(gpsLat)
-    const lng = Number(gpsLng)
-
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
-        !Number.isFinite(lng) || lng < -180 || lng > 180) {
-      setError('تأكد من صحة خط العرض وخط الطول')
-      return
+    const lat = Number(latitude), lng = Number(longitude)
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      setError('يرجى إدخال إحداثيات صحيحة.'); return
     }
-
-    setBusy(true)
-    setError('')
-    setMessage('')
-
-    const { error } = await supabase
-      .from('stations')
-      .update({
-        latitude: lat,
-        longitude: lng,
-        gps_verified: true,
-        gps_updated_at: new Date().toISOString(),
-      })
-      .eq('id', gpsStation)
-
-    if (error) {
-      setError(error.message)
-    } else {
-      setMessage('تم حفظ إحداثيات المحطة واعتمادها.')
-      await loadInitial()
-    }
-
+    setBusy(true); setError(''); setNotice('')
+    const { error } = await supabase.from('stations').update({
+      latitude: lat, longitude: lng, gps_verified: true, gps_updated_at: new Date().toISOString()
+    }).eq('id', gpsStation)
+    if (error) setError(error.message)
+    else { setNotice('تم حفظ إحداثيات المحطة واعتمادها.'); await loadData() }
     setBusy(false)
   }
 
-  async function logout() {
-    await supabase.auth.signOut()
-    setUser(null)
-    setProfile(null)
+  function showStation(number: number) {
+    const station = stations.find(s => s.station_number === number)
+    setSelectedStation(station ?? null)
+    document.getElementById('stations-map')?.scrollIntoView({ behavior: 'smooth' })
   }
 
-  function stationMapUrl(s: Station) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${s.latitude},${s.longitude}`
-  }
-
-  function mapEmbedUrl(s: Station) {
-    if (!s.latitude || !s.longitude) return ''
-    const d = 0.012
-    const bbox = `${s.longitude - d},${s.latitude - d},${s.longitude + d},${s.latitude + d}`
-    return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${s.latitude},${s.longitude}`
-  }
-
-  function renderServiceForm() {
-    if (service === 'ticket' || service === 'jobs') {
-      return (
-        <div className="brt-form-card">
-          <h3>{service === 'ticket' ? 'حجز التذاكر الإلكترونية' : 'التقديم للوظائف'}</h3>
-          <p>هذه الخدمة قيد التجهيز والربط الإلكتروني. لن يتم تحصيل أي مدفوعات أو إرسال طلب غير مكتمل.</p>
-        </div>
-      )
-    }
-
-    return (
-      <form className="brt-form-card" onSubmit={submitService}>
-        {service === 'complaint' && <>
-          <h3>تقديم شكوى</h3>
-          <label>نوع الشكوى</label>
-          <select name="category" required>
-            <option value="">اختر نوع الشكوى</option>
-            <option value="تأخير">تأخير</option>
-            <option value="نظافة">نظافة</option>
-            <option value="سلوك العاملين">سلوك العاملين</option>
-            <option value="التذاكر">التذاكر</option>
-            <option value="أخرى">أخرى</option>
-          </select>
-          <label>عنوان الشكوى</label>
-          <input name="subject" required placeholder="اكتب عنوانًا مختصرًا" />
-        </>}
-
-        {service === 'suggestion' && <>
-          <h3>إرسال مقترح</h3>
-          <label>عنوان المقترح</label>
-          <input name="subject" required placeholder="عنوان المقترح" />
-        </>}
-
-        {service === 'lost' && <>
-          <h3>المفقودات والمعثورات</h3>
-          <label>نوع البلاغ</label>
-          <select name="item_type" required>
-            <option value="LOST">شيء مفقود</option>
-            <option value="FOUND">شيء تم العثور عليه</option>
-          </select>
-          <label>اسم الشيء</label>
-          <input name="item_name" required placeholder="مثال: حقيبة، هاتف..." />
-          <label>رقم للتواصل</label>
-          <input name="phone" required placeholder="رقم الهاتف" />
-        </>}
-
-        {service === 'assistance' && <>
-          <h3>طلب مساعدة</h3>
-          <label>نوع المساعدة</label>
-          <select name="assistance_type" required>
-            <option value="">اختر نوع المساعدة</option>
-            <option value="كبار السن">مساعدة كبار السن</option>
-            <option value="ذوي الإعاقة">مساعدة ذوي الإعاقة</option>
-            <option value="مساعدة عامة">مساعدة عامة</option>
-          </select>
-        </>}
-
-        {service === 'student' && <>
-          <h3>حجز كارنيهات الطلاب</h3>
-          <label>نوع الطلب</label>
-          <select name="application_type" required>
-            <option value="NEW">إصدار كارنيه جديد</option>
-            <option value="RENEWAL">تجديد كارنيه</option>
-          </select>
-          <label>اسم الجامعة</label>
-          <input name="university_name" required placeholder="اسم الجامعة" />
-          <label>المستند المطلوب</label>
-          <input name="document" type="file" accept=".pdf,.jpg,.jpeg,.png" required />
-          <small>ارفع المستند بصيغة PDF أو صورة واضحة.</small>
-        </>}
-
-        {service !== 'suggestion' && service !== 'student' && (
-          <>
-            <label>المحطة</label>
-            <select name="station_id" defaultValue="">
-              <option value="">اختر المحطة إن وجدت</option>
-              {stations.map(s => <option key={s.id} value={s.id}>{s.station_number}. {s.name}</option>)}
-            </select>
-          </>
-        )}
-
-        <label>التفاصيل</label>
-        <textarea name="description" required placeholder="اكتب التفاصيل هنا..." />
-
-        {error && <div className="brt-error">{error}</div>}
-        {message && <div className="brt-success">{message}</div>}
-
-        <button type="submit" disabled={busy}>
-          {busy ? 'جارٍ الإرسال...' : 'إرسال الطلب'}
-        </button>
-      </form>
-    )
-  }
+  const serviceTitle = SERVICES.find(s => s.id === service)?.title ?? 'الخدمة'
 
   return (
-    <div className="portal-root brt-portal">
-      <header className="portal-header">
-        <a className="brt-brand" href="#">
-          <span className="brt-brand-mark">BRT</span>
-          <span><b>BRT SMART</b><small>المنظومة الرقمية الذكية</small></span>
+    <div className="brt-site" dir="rtl">
+      <header className="brt-topbar">
+        <a className="brt-logo" href="#">
+          <span className="brt-logo-symbol"><BusFront size={25} /></span>
+          <span><b>BRT SMART</b><small>منظومة الأتوبيس الترددي الذكية</small></span>
         </a>
-
-        <nav className="brt-nav">
-          <a href="#services">الخدمات</a>
-          <a href="#stations">المحطات</a>
-          <a href="#gps">خريطة GPS</a>
+        <nav className="brt-navigation">
+          <a href="#home">الرئيسية</a><a href="#services">الخدمات</a><a href="#stations">المحطات</a><a href="#about">عن المنظومة</a>
         </nav>
-
-        <div className="brt-header-actions">
-          {user ? (
-            <>
-              <span className="brt-user-name">{profile?.full_name || user.email}</span>
-              <button className="brt-outline-btn" onClick={logout}>خروج</button>
-            </>
-          ) : (
-            <button className="brt-login-btn" onClick={() => setAuthOpen(true)}>دخول المواطن</button>
-          )}
-          <button className="brt-admin-btn" onClick={onAdminClick}>دخول الإدارة</button>
+        <div className="brt-account-actions">
+          {user ? <><span className="brt-account-name">{profile?.full_name || user.email}</span><button className="brt-quiet-button" onClick={handleLogout}><LogOut size={16} /> خروج</button></>
+            : <button className="brt-quiet-button" onClick={() => setAuthOpen(true)}><LogIn size={16} /> دخول المواطن</button>}
+          <button className="brt-admin-entry" onClick={onAdminClick}>بوابة الإدارة <ArrowLeft size={16} /></button>
         </div>
       </header>
 
-      <section className="portal-hero brt-hero">
-        <div className="brt-hero-copy">
-          <span className="brt-kicker">BRT SMART • CAIRO</span>
-          <h1>رحلتك أذكى<br /><span>مع الأتوبيس الترددي</span></h1>
-          <p>بوابة رقمية موحدة لخدمات الركاب، وحجز التذاكر، وكارنيهات الطلاب، ومتابعة المحطات والبلاغات.</p>
-          <div className="brt-hero-actions">
-            <a href="#services" className="brt-hero-primary">استكشف الخدمات</a>
-            <a href="#gps" className="brt-hero-secondary">استعرض المحطات</a>
+      <main>
+        <section className="brt-hero-section" id="home">
+          <div className="brt-hero-content">
+            <span className="brt-eyebrow"><span /> نقل ذكي. تجربة أفضل.</span>
+            <h1>رحلتك اليومية<br /><em>تبدأ من هنا</em></h1>
+            <p>بوابة رقمية موحدة لخدمات الأتوبيس الترددي. تعرّف على المحطات، وقدّم طلباتك، واستفد من الخدمات الإلكترونية بسهولة.</p>
+            <div className="brt-hero-buttons">
+              <a href="#services" className="brt-primary-link">استكشف الخدمات <ArrowLeft size={17} /></a>
+              <a href="#stations" className="brt-text-link">دليل المحطات <ChevronLeft size={17} /></a>
+            </div>
+            <div className="brt-hero-facts"><div><b>29</b><span>محطة على مسار الخط</span></div><i /><div><b>بوابة واحدة</b><span>لخدمات الركاب</span></div></div>
           </div>
-        </div>
-        <div className="brt-hero-visual">
-          <img
-            src="https://www.presidency.eg/media/252284/brt9jpg.jpg?mode=crop&width=1600"
-            alt="الأتوبيس الترددي"
-          />
-        </div>
-        <div className="brt-hero-bottom">نحو تجربة نقل أكثر سهولة وذكاءً</div>
-      </section>
-
-      <main className="brt-main">
-        <section id="services" className="brt-section">
-          <div className="brt-section-heading">
-            <span>خدمات المنظومة</span>
-            <h2>كل خدماتك في مكان واحد</h2>
-            <p>اختر الخدمة المناسبة وابدأ طلبك إلكترونيًا.</p>
+          <div className="brt-hero-image-wrap">
+            <div className="brt-image-glow" />
+            <img src="https://www.presidency.eg/media/252284/brt9jpg.jpg?mode=crop&width=1600" alt="الأتوبيس الترددي" />
+            <div className="brt-image-caption"><span><BusFront size={19} /></span><div><b>الأتوبيس الترددي</b><small>نحو تنقل أكثر سهولة</small></div></div>
           </div>
+          <div className="brt-hero-index">01 <span /> 03</div>
+        </section>
 
-          <div className="services-grid brt-services-grid">
-            {SERVICES.map(item => (
-              <button className="service-card brt-service-card" key={item.id} onClick={() => openService(item.id)}>
-                <span className="brt-service-icon">{item.icon}</span>
-                <span className="brt-service-title">{item.title}</span>
-                <span className="brt-service-desc">{item.desc}</span>
-                <span className="brt-service-arrow">←</span>
+        <section className="brt-services-section brt-content-width" id="services">
+          <div className="brt-section-head"><div><span className="brt-section-kicker">الخدمات الإلكترونية</span><h2>خدماتك، في مكان واحد</h2></div><p>اختر الخدمة التي تحتاج إليها، وابدأ طلبك من خلال البوابة.</p></div>
+          <div className="brt-service-grid">
+            {SERVICES.map((item, index) => {
+              const Icon = item.icon
+              return <button className={`brt-service-card ${index === 0 ? 'brt-service-featured' : ''}`} key={item.id} onClick={() => openService(item.id)}>
+                <span className="brt-service-card-icon"><Icon size={23} strokeWidth={1.8} /></span>
+                <span className="brt-service-card-title">{item.title}</span><span className="brt-service-card-desc">{item.desc}</span>
+                <span className="brt-service-card-arrow"><ArrowLeft size={17} /></span>
               </button>
-            ))}
+            })}
           </div>
         </section>
 
-        <section id="gps" className="brt-section">
-          <div className="brt-section-heading">
-            <span>المواقع الجغرافية</span>
-            <h2>خريطة محطات الأتوبيس الترددي</h2>
-            <p>تظهر المواقع الدقيقة بعد إدخال الإحداثيات واعتمادها. لا يتم افتراض مواقع غير مؤكدة.</p>
-          </div>
-
-          <div className="brt-gps-layout">
-            <div className="brt-station-list">
-              <div className="brt-station-search">
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="ابحث باسم أو رقم المحطة..." />
-              </div>
-
-              {loading ? <p className="brt-loading">جارٍ تحميل المحطات...</p> :
-                filteredStations.map(s => (
-                  <button
-                    key={s.id}
-                    className={`brt-station-row ${gpsStation === s.id ? 'selected' : ''}`}
-                    onClick={() => setGpsStation(s.id)}
-                  >
-                    <span className="brt-station-no">{s.station_number}</span>
-                    <span className="brt-station-info">
-                      <b>{s.name}</b>
-                      <small>{hasCoordinates(s) ? 'موقع GPS معتمد' : 'لم يتم اعتماد الموقع بعد'}</small>
-                    </span>
-                    <span className={`brt-gps-dot ${hasCoordinates(s) ? 'verified' : ''}`} />
-                  </button>
-                ))
-              }
-            </div>
-
-            <div className="brt-map-panel">
-              {activeGpsStation && hasCoordinates(activeGpsStation) ? (
-                <>
-                  <div className="brt-map-title">
-                    <div><small>المحطة المحددة</small><h3>{activeGpsStation.name}</h3></div>
-                    <span className="brt-verified-label">GPS معتمد</span>
-                  </div>
-                  <iframe
-                    title={`خريطة ${activeGpsStation.name}`}
-                    src={mapEmbedUrl(activeGpsStation)}
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                  />
-                  <div className="brt-coordinates">
-                    <span>خط العرض: {activeGpsStation.latitude}</span>
-                    <span>خط الطول: {activeGpsStation.longitude}</span>
-                  </div>
-                  <a className="brt-directions" href={stationMapUrl(activeGpsStation)} target="_blank" rel="noreferrer">
-                    افتح الاتجاهات على Google Maps ↗
-                  </a>
-                </>
-              ) : (
-                <div className="brt-map-empty">
-                  <span>📍</span>
-                  <h3>{activeGpsStation ? activeGpsStation.name : 'اختر محطة من القائمة'}</h3>
-                  <p>{activeGpsStation ? 'لم يتم اعتماد إحداثيات GPS لهذه المحطة حتى الآن.' : 'اختر إحدى المحطات لعرض موقعها الجغرافي إذا كان معتمدًا.'}</p>
+        <section className="brt-stations-section" id="stations">
+          <div className="brt-content-width">
+            <div className="brt-section-head"><div><span className="brt-section-kicker">دليل الخط</span><h2>محطات الأتوبيس الترددي</h2></div><p>استعرض المحطات بالترتيب، وتحقق من توفر بيانات الموقع الجغرافي المعتمدة.</p></div>
+            <div className="brt-stations-layout">
+              <div className="brt-stations-list">
+                <div className="brt-search-box"><Search size={18} /><input value={stationSearch} onChange={e => setStationSearch(e.target.value)} placeholder="ابحث عن محطة بالاسم أو الرقم" /></div>
+                <div className="brt-stations-scroll">
+                  {filteredStations.map(s => <button key={s.number} className={`brt-station-item ${selectedStation?.station_number === s.number ? 'active' : ''}`} onClick={() => showStation(s.number)}>
+                    <span className="brt-station-number">{String(s.number).padStart(2, '0')}</span><span className="brt-station-name">{s.name}</span>
+                    <span className={`brt-station-status ${s.gps_verified && s.latitude !== null && s.longitude !== null ? 'verified' : ''}`} title={s.gps_verified ? 'موقع معتمد' : 'الموقع غير معتمد'} />
+                  </button>)}
+                  {filteredStations.length === 0 && <p className="brt-empty-search">لا توجد محطة مطابقة لبحثك.</p>}
                 </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {isOwner && (
-          <section className="brt-section brt-owner-gps">
-            <div className="brt-section-heading">
-              <span>إدارة المواقع</span>
-              <h2>اعتماد إحداثيات المحطات</h2>
-              <p>هذه الأدوات تظهر لحساب OWNER فقط، وتحدّث بيانات المحطة في قاعدة البيانات.</p>
-            </div>
-
-            <form className="brt-gps-editor" onSubmit={saveGps}>
-              <label>المحطة</label>
-              <select value={gpsStation} onChange={e => {
-                const s = stations.find(x => x.id === e.target.value)
-                setGpsStation(e.target.value)
-                setGpsLat(s?.latitude == null ? '' : String(s.latitude))
-                setGpsLng(s?.longitude == null ? '' : String(s.longitude))
-              }} required>
-                <option value="">اختر المحطة</option>
-                {stations.map(s => <option key={s.id} value={s.id}>{s.station_number}. {s.name}</option>)}
-              </select>
-
-              <div className="brt-coordinate-fields">
-                <div><label>خط العرض Latitude</label><input type="number" step="any" value={gpsLat} onChange={e => setGpsLat(e.target.value)} required /></div>
-                <div><label>خط الطول Longitude</label><input type="number" step="any" value={gpsLng} onChange={e => setGpsLng(e.target.value)} required /></div>
               </div>
-
-              <button type="submit" disabled={busy || !gpsStation}>
-                {busy ? 'جارٍ الحفظ...' : 'حفظ واعتماد موقع المحطة'}
-              </button>
-              {error && <div className="brt-error">{error}</div>}
-              {message && <div className="brt-success">{message}</div>}
-            </form>
-          </section>
-        )}
-
-        <section id="stations" className="brt-section">
-          <div className="brt-section-heading">
-            <span>دليل الخط</span>
-            <h2>محطات الخط</h2>
-            <p>المحطات مرتبة وفق الترتيب المعتمد للمنظومة.</p>
-          </div>
-          <div className="brt-station-directory">
-            {stations.map(s => (
-              <button key={s.id} onClick={() => {
-                setGpsStation(s.id)
-                document.getElementById('gps')?.scrollIntoView({ behavior: 'smooth' })
-              }}>
-                <b>{String(s.station_number).padStart(2, '0')}</b>
-                <span>{s.name}</span>
-                <small>{hasCoordinates(s) ? 'GPS' : 'قيد تحديد الموقع'}</small>
-              </button>
-            ))}
+              <div className="brt-map-card" id="stations-map">
+                {selectedStation?.gps_verified && selectedStation.latitude !== null && selectedStation.longitude !== null ? <>
+                  <div className="brt-map-card-head"><div><span>الموقع الجغرافي</span><h3>{selectedStation.name}</h3></div><span className="brt-approved"><ShieldCheck size={15} /> موقع معتمد</span></div>
+                  <iframe title={`موقع محطة ${selectedStation.name}`} loading="lazy" src={`https://www.openstreetmap.org/export/embed.html?bbox=${selectedStation.longitude - 0.012},${selectedStation.latitude - 0.012},${selectedStation.longitude + 0.012},${selectedStation.latitude + 0.012}&layer=mapnik&marker=${selectedStation.latitude},${selectedStation.longitude}`} />
+                  <a className="brt-directions-link" href={`https://www.google.com/maps/dir/?api=1&destination=${selectedStation.latitude},${selectedStation.longitude}`} target="_blank" rel="noreferrer"><Navigation size={16} /> الاتجاهات إلى المحطة</a>
+                </> : <div className="brt-map-placeholder"><span className="brt-map-pin"><MapPin size={31} /></span><h3>{selectedStation ? selectedStation.name : 'اختر محطة من القائمة'}</h3><p>{selectedStation ? 'لم يتم اعتماد إحداثيات GPS لهذه المحطة حتى الآن.' : 'سيظهر الموقع الجغرافي هنا بعد اختيار محطة ذات إحداثيات معتمدة.'}</p><small>لا نعرض مواقع تقديرية أو غير موثقة.</small></div>}
+              </div>
+            </div>
+            {loading && <p className="brt-loading-text">جارٍ تحميل بيانات المحطات...</p>}
           </div>
         </section>
+
+        {isOwner && <section className="brt-owner-section brt-content-width">
+          <div className="brt-section-head"><div><span className="brt-section-kicker">إدارة المنظومة</span><h2>إدارة مواقع المحطات</h2></div><p>هذه الخاصية متاحة لحساب المالك فقط.</p></div>
+          <form className="brt-gps-form" onSubmit={saveGps}>
+            <label>اختر المحطة<select value={gpsStation} onChange={e => {
+              const s = stations.find(x => x.id === e.target.value)
+              setGpsStation(e.target.value); setLatitude(s?.latitude == null ? '' : String(s.latitude)); setLongitude(s?.longitude == null ? '' : String(s.longitude))
+            }} required><option value="">تحديد المحطة</option>{stations.map(s => <option key={s.id} value={s.id}>{s.station_number}. {s.name}</option>)}</select></label>
+            <label>خط العرض (Latitude)<input type="number" step="any" value={latitude} onChange={e => setLatitude(e.target.value)} required /></label>
+            <label>خط الطول (Longitude)<input type="number" step="any" value={longitude} onChange={e => setLongitude(e.target.value)} required /></label>
+            <button type="submit" disabled={busy || !gpsStation}>حفظ واعتماد الإحداثيات</button>
+            {error && <p className="brt-error-message">{error}</p>}{notice && <p className="brt-success-message">{notice}</p>}
+          </form>
+        </section>}
+
+        <section className="brt-about-section" id="about"><div className="brt-content-width brt-about-inner">
+          <div><span className="brt-section-kicker">عن BRT SMART</span><h2>خدمات النقل في تجربة رقمية موحدة</h2></div>
+          <p>منصة رقمية مستقلة تهدف إلى تسهيل الوصول إلى خدمات الأتوبيس الترددي، وتحسين تجربة الركاب، وتوفير قنوات إلكترونية للتواصل وتقديم الطلبات.</p>
+        </div></section>
       </main>
 
-      <footer className="brt-footer">
-        <b>BRT SMART</b>
-        <p>المنظومة الرقمية الذكية لخدمات وإدارة الأتوبيس الترددي</p>
-        <small>بوابة خدمات رقمية مستقلة</small>
-      </footer>
+      <footer className="brt-footer"><div className="brt-content-width brt-footer-inner">
+        <a className="brt-logo brt-footer-logo" href="#"><span className="brt-logo-symbol"><BusFront size={23} /></span><span><b>BRT SMART</b><small>منظومة الأتوبيس الترددي الذكية</small></span></a>
+        <p>بوابة رقمية مستقلة لخدمات ركاب الأتوبيس الترددي.</p><span>© BRT SMART</span>
+      </div></footer>
 
-      {service && (
-        <div className="brt-modal-backdrop" onClick={() => setService('')}>
-          <div className="brt-modal" onClick={e => e.stopPropagation()}>
-            <button className="brt-modal-close" onClick={() => setService('')}>×</button>
-            {renderServiceForm()}
-            {message && <div className="brt-success">{message}</div>}
-          </div>
-        </div>
-      )}
+      {service && <div className="brt-overlay" onClick={() => setService('')}><div className="brt-dialog" onClick={e => e.stopPropagation()}>
+        <button className="brt-dialog-close" onClick={() => setService('')}><X size={20} /></button>
+        <span className="brt-section-kicker">الخدمات الإلكترونية</span><h2>{serviceTitle}</h2>
+        {service === 'ticket' || service === 'jobs' ? <div className="brt-service-unavailable"><p>هذه الخدمة قيد استكمال الربط الإلكتروني. لن يتم تسجيل طلب أو تحصيل أي مبلغ قبل تفعيلها واختبارها.</p></div> :
+          <form className="brt-request-form" onSubmit={submitRequest}>
+            {service === 'complaint' && <><label>نوع الشكوى<select name="category" required><option value="">اختر نوع الشكوى</option><option>التأخير</option><option>النظافة</option><option>سلوك العاملين</option><option>التذاكر</option><option>أخرى</option></select></label><label>عنوان الشكوى<input name="subject" required /></label></>}
+            {service === 'suggestion' && <label>عنوان المقترح<input name="subject" required /></label>}
+            {service === 'lost' && <><label>نوع البلاغ<select name="item_type" required><option value="LOST">الإبلاغ عن مفقود</option><option value="FOUND">الإبلاغ عن معثور عليه</option></select></label><label>وصف الشيء<input name="item_name" required /></label><label>رقم للتواصل<input name="contact_phone" required /></label></>}
+            {service === 'assistance' && <label>نوع المساعدة<select name="assistance_type" required><option value="">اختر نوع المساعدة</option><option>مساعدة كبار السن</option><option>مساعدة ذوي الإعاقة</option><option>مساعدة عامة</option></select></label>}
+            {service === 'student' && <><label>نوع الطلب<select name="application_type" required><option value="NEW">إصدار كارنيه جديد</option><option value="RENEWAL">تجديد كارنيه</option></select></label><label>اسم الجامعة<input name="university_name" required /></label><label>المستند المطلوب<input name="document" type="file" accept=".pdf,.jpg,.jpeg,.png" required /></label><small>يرجى إرفاق مستند واضح بصيغة PDF أو صورة.</small></>}
+            {service !== 'suggestion' && service !== 'student' && <label>المحطة المرتبطة بالطلب<select name="station_id" defaultValue=""><option value="">اختر المحطة (اختياري)</option>{stations.map(s => <option key={s.id} value={s.id}>{s.station_number}. {s.name}</option>)}</select></label>}
+            <label>التفاصيل<textarea name="description" rows={4} required /></label>
+            {error && <p className="brt-error-message">{error}</p>}{notice && <p className="brt-success-message">{notice}</p>}
+            <button type="submit" disabled={busy}>{busy ? 'جارٍ إرسال الطلب...' : 'إرسال الطلب'}</button>
+          </form>}
+      </div></div>}
 
-      {authOpen && (
-        <div className="brt-modal-backdrop" onClick={() => setAuthOpen(false)}>
-          <div className="brt-modal brt-auth-modal" onClick={e => e.stopPropagation()}>
-            <button className="brt-modal-close" onClick={() => setAuthOpen(false)}>×</button>
-            <span className="brt-kicker">BRT SMART ACCOUNT</span>
-            <h2>{authMode === 'login' ? 'تسجيل الدخول' : 'إنشاء حساب مواطن'}</h2>
-            <form onSubmit={authenticate}>
-              {authMode === 'signup' && <>
-                <label>الاسم بالكامل</label>
-                <input value={fullName} onChange={e => setFullName(e.target.value)} required />
-                <label>رقم الهاتف</label>
-                <input value={phone} onChange={e => setPhone(e.target.value)} required />
-              </>}
-              <label>البريد الإلكتروني</label>
-              <input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} required />
-              <label>كلمة المرور</label>
-              <input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} required minLength={6} />
-              {error && <div className="brt-error">{error}</div>}
-              <button type="submit" disabled={busy}>{busy ? 'جارٍ التنفيذ...' : authMode === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
-            </form>
-            <button className="brt-switch-auth" onClick={() => {
-              setAuthMode(authMode === 'login' ? 'signup' : 'login')
-              setError('')
-            }}>
-              {authMode === 'login' ? 'ليس لديك حساب؟ إنشاء حساب جديد' : 'لديك حساب بالفعل؟ تسجيل الدخول'}
-            </button>
-          </div>
-        </div>
-      )}
+      {authOpen && <div className="brt-overlay" onClick={() => setAuthOpen(false)}><div className="brt-dialog brt-auth-dialog" onClick={e => e.stopPropagation()}>
+        <button className="brt-dialog-close" onClick={() => setAuthOpen(false)}><X size={20} /></button>
+        <span className="brt-section-kicker">حساب المواطن</span><h2>{register ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}</h2>
+        <form className="brt-request-form" onSubmit={handleAuth}>
+          {register && <><label>الاسم بالكامل<input value={fullName} onChange={e => setFullName(e.target.value)} required /></label><label>رقم الهاتف<input value={phone} onChange={e => setPhone(e.target.value)} required /></label></>}
+          <label>البريد الإلكتروني<input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} required /></label>
+          <label>كلمة المرور<input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} minLength={6} required /></label>
+          {error && <p className="brt-error-message">{error}</p>}{notice && <p className="brt-success-message">{notice}</p>}
+          <button type="submit" disabled={busy}>{busy ? 'جارٍ التنفيذ...' : register ? 'إنشاء الحساب' : 'دخول'}</button>
+        </form>
+        <button className="brt-auth-switch" onClick={() => { setRegister(!register); setError(''); setNotice('') }}>{register ? 'لديك حساب بالفعل؟ سجّل الدخول' : 'ليس لديك حساب؟ أنشئ حسابًا جديدًا'}</button>
+      </div></div>}
     </div>
   )
 }
