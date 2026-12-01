@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import * as L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 import {
-  ArrowLeft, BusFront, MapPin, Ticket, GraduationCap, MessageSquare,
-  Lightbulb, Search, BriefcaseBusiness, Accessibility, PackageSearch,
-  ShieldCheck, LogIn, LogOut, Navigation, ChevronLeft, X
+  BusFront, MapPin, Ticket, GraduationCap, MessageSquare,
+  Lightbulb, Search, BriefcaseBusiness, Accessibility,
+  PackageSearch, ShieldCheck, Navigation, ArrowLeft, X,
+  MapPinned, Clock3, CheckCircle2
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
 
@@ -24,47 +27,165 @@ type Profile = {
 }
 
 const STATION_NAMES = [
-  'إسكندرية الزراعي', 'أحمد عبد الرحيم', 'شبرا / بنها', 'بهتيم',
-  'مسطرد', 'الخصوص', 'المرج', 'محمد نجيب', 'مؤسسة الزكاة',
-  'إبراهيم عرابي', 'السلام', 'عدلي منصور', 'طريق السويس',
-  'أكاديمية الشرطة', 'المشير طنطاوي', 'الجولف', 'المعادي',
-  'زهراء المعادي', 'المقطم', 'الأوتوستراد', 'الجزائر',
-  'الإمامين', 'الزهراء', 'البحر الأعظم', 'العمرانية',
-  'الطالبية', 'المريوطية', 'المنصورية', 'صن كابيتال'
+  'إسكندرية الزراعي', 'أحمد عبد الرحيم', 'شبرا / بنها',
+  'بهتيم', 'مسطرد', 'الخصوص', 'المرج', 'محمد نجيب',
+  'مؤسسة الزكاة', 'إبراهيم عرابي', 'السلام', 'عدلي منصور',
+  'طريق السويس', 'أكاديمية الشرطة', 'المشير طنطاوي', 'الجولف',
+  'المعادي', 'زهراء المعادي', 'المقطم', 'الأوتوستراد',
+  'الجزائر', 'الإمامين', 'الزهراء', 'البحر الأعظم',
+  'العمرانية', 'الطالبية', 'المريوطية', 'المنصورية',
+  'صن كابيتال'
 ]
 
 const SERVICES = [
-  { id: 'ticket', title: 'حجز التذاكر', desc: 'خدمات التذاكر الإلكترونية', icon: Ticket },
-  { id: 'student', title: 'حجز كارنيهات الطلاب', desc: 'إصدار كارنيه جديد أو تجديده', icon: GraduationCap },
-  { id: 'complaint', title: 'تقديم شكوى', desc: 'إرسال شكوى ومتابعة الطلب', icon: MessageSquare },
-  { id: 'suggestion', title: 'إرسال مقترح', desc: 'شاركنا أفكارك ومقترحاتك', icon: Lightbulb },
-  { id: 'lost', title: 'المفقودات والمعثورات', desc: 'الإبلاغ عن المفقودات', icon: PackageSearch },
-  { id: 'assistance', title: 'طلب المساعدة', desc: 'خدمات مساندة للركاب', icon: Accessibility },
-  { id: 'jobs', title: 'الوظائف والتوظيف', desc: 'التقديم للفرص الوظيفية', icon: BriefcaseBusiness },
+  { id: 'ticket', title: 'حجز التذاكر', description: 'خدمات التذاكر الإلكترونية', icon: Ticket },
+  { id: 'student', title: 'حجز كارنيهات الطلاب', description: 'إصدار كارنيه جديد أو تجديده', icon: GraduationCap },
+  { id: 'complaint', title: 'الشكاوى والبلاغات', description: 'قدّم شكوى وتابع التعامل معها', icon: MessageSquare },
+  { id: 'suggestion', title: 'المقترحات', description: 'شاركنا أفكارك لتطوير الخدمة', icon: Lightbulb },
+  { id: 'lost', title: 'المفقودات والمعثورات', description: 'الإبلاغ عن شيء مفقود أو معثور عليه', icon: PackageSearch },
+  { id: 'assistance', title: 'طلب المساعدة', description: 'مساعدة كبار السن وذوي الإعاقة', icon: Accessibility },
+  { id: 'jobs', title: 'الوظائف والتوظيف', description: 'فرص العمل والتقديم الإلكتروني', icon: BriefcaseBusiness },
 ]
 
-export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
+function InteractiveMap({
+  stations,
+  selectedStation,
+  pickMode = false,
+  onPick
+}: {
+  stations: Station[]
+  selectedStation?: Station | null
+  pickMode?: boolean
+  onPick?: (lat: number, lng: number) => void
+}) {
+  const mapElement = useRef<HTMLDivElement>(null)
+  const mapInstance = useRef<L.Map | null>(null)
+  const markerLayer = useRef<L.LayerGroup | null>(null)
+  const pickCallback = useRef(onPick)
+
+  pickCallback.current = onPick
+
+  useEffect(() => {
+    if (!mapElement.current || mapInstance.current) return
+
+    const map = L.map(mapElement.current, {
+      zoomControl: true,
+      scrollWheelZoom: false
+    }).setView([30.0444, 31.2357], 10)
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map)
+
+    const layer = L.layerGroup().addTo(map)
+
+    map.on('click', (event: L.LeafletMouseEvent) => {
+      if (pickCallback.current) {
+        pickCallback.current(event.latlng.lat, event.latlng.lng)
+      }
+    })
+
+    mapInstance.current = map
+    markerLayer.current = layer
+
+    setTimeout(() => map.invalidateSize(), 200)
+
+    return () => {
+      map.remove()
+      mapInstance.current = null
+      markerLayer.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const map = mapInstance.current
+    const layer = markerLayer.current
+    if (!map || !layer) return
+
+    layer.clearLayers()
+
+    const approved = stations.filter(
+      s => s.gps_verified &&
+        s.latitude !== null &&
+        s.longitude !== null
+    )
+
+    approved.forEach(station => {
+      const isSelected =
+        selectedStation?.station_number === station.station_number
+
+      L.circleMarker(
+        [station.latitude!, station.longitude!],
+        {
+          radius: isSelected ? 10 : 7,
+          color: '#ffffff',
+          weight: 3,
+          fillColor: isSelected ? '#0879c9' : '#15966b',
+          fillOpacity: 1
+        }
+      )
+        .bindPopup(
+          `<strong>${station.station_number}. ${station.name}</strong>`
+        )
+        .addTo(layer)
+    })
+
+    if (
+      selectedStation?.latitude !== null &&
+      selectedStation?.latitude !== undefined &&
+      selectedStation?.longitude !== null &&
+      selectedStation?.longitude !== undefined
+    ) {
+      map.setView(
+        [selectedStation.latitude, selectedStation.longitude],
+        15
+      )
+    } else if (approved.length > 0 && !pickMode) {
+      const bounds = L.latLngBounds(
+        approved.map(s => [s.latitude!, s.longitude!] as [number, number])
+      )
+      map.fitBounds(bounds, { padding: [35, 35], maxZoom: 13 })
+    } else {
+      map.setView([30.0444, 31.2357], 10)
+    }
+
+    setTimeout(() => map.invalidateSize(), 150)
+  }, [stations, selectedStation, pickMode])
+
+  return (
+    <div
+      ref={mapElement}
+      className={`brt-real-map ${pickMode ? 'brt-map-pick' : ''}`}
+    />
+  )
+}
+
+export default function Portal({
+  onAdminClick
+}: {
+  onAdminClick: () => void
+}) {
   const [stations, setStations] = useState<Station[]>([])
   const [user, setUser] = useState<any>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+
   const [loading, setLoading] = useState(true)
-  const [authOpen, setAuthOpen] = useState(false)
-  const [register, setRegister] = useState(false)
   const [service, setService] = useState('')
   const [selectedStation, setSelectedStation] = useState<Station | null>(null)
   const [stationSearch, setStationSearch] = useState('')
-  const [authEmail, setAuthEmail] = useState('')
-  const [authPassword, setAuthPassword] = useState('')
-  const [fullName, setFullName] = useState('')
-  const [phone, setPhone] = useState('')
+
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+
   const [gpsStation, setGpsStation] = useState('')
   const [latitude, setLatitude] = useState('')
   const [longitude, setLongitude] = useState('')
 
-  const isOwner = profile?.role?.toUpperCase() === 'OWNER'
+  const isOwner =
+    profile?.role?.toUpperCase() === 'OWNER' &&
+    profile?.is_active !== false
 
   async function loadData() {
     try {
@@ -73,13 +194,12 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
       setUser(currentUser)
 
       if (currentUser) {
-        const { data, error } = await supabase
+        const { data } = await supabase
           .from('profiles')
           .select('id,full_name,role,is_active')
           .eq('id', currentUser.id)
           .maybeSingle()
 
-        if (error) console.error('Profile loading error:', error)
         setProfile(data as Profile | null)
       } else {
         setProfile(null)
@@ -90,15 +210,12 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
         .select('id,station_number,name,latitude,longitude,gps_verified')
         .order('station_number')
 
-      if (stationsError) {
-        console.error('Stations loading error:', stationsError)
-        setError('تعذر تحميل بيانات المحطات: ' + stationsError.message)
-      } else {
-        setStations((rows ?? []) as Station[])
-      }
+      if (stationsError) throw stationsError
+
+      setStations((rows ?? []) as Station[])
     } catch (err: any) {
-      console.error(err)
-      setError(err.message || 'حدث خطأ أثناء تحميل البيانات.')
+      console.error('BRT loading error:', err)
+      setError(err.message || 'تعذر تحميل بيانات المنظومة.')
     } finally {
       setLoading(false)
     }
@@ -108,7 +225,7 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
     void loadData()
 
     const { data: listener } = supabase.auth.onAuthStateChange(() => {
-      void loadData()
+      setTimeout(() => void loadData(), 0)
     })
 
     return () => listener.subscription.unsubscribe()
@@ -120,12 +237,12 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
       const saved = stations.find(s => s.station_number === number)
 
       return {
+        id: saved?.id ?? '',
         number,
         name: saved?.name || name,
-        id: saved?.id ?? '',
         latitude: saved?.latitude ?? null,
         longitude: saved?.longitude ?? null,
-        gps_verified: saved?.gps_verified ?? false,
+        gps_verified: saved?.gps_verified ?? false
       }
     })
   }, [stations])
@@ -135,110 +252,123 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
     String(s.number).includes(stationSearch.trim())
   )
 
+  const selectedGpsStation =
+    stations.find(s => s.id === gpsStation) ?? null
+
+  const serviceTitle =
+    SERVICES.find(s => s.id === service)?.title ?? 'الخدمة'
+
   function openService(id: string) {
+    // فتح الخدمة مباشرة بدون تسجيل دخول أو بريد إلكتروني.
     setService(id)
-    setNotice('')
     setError('')
-    if (!user) setAuthOpen(true)
+    setNotice('')
   }
 
-  async function handleAuth(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    setBusy(true)
-    setError('')
-    setNotice('')
+  function showStation(number: number) {
+    const item = stationDirectory.find(s => s.number === number)
+    if (!item) return
 
-    try {
-      if (register) {
-        const { error } = await supabase.auth.signUp({
-          email: authEmail,
-          password: authPassword,
-          options: {
-            data: { full_name: fullName, phone }
-          }
-        })
+    setSelectedStation({
+      id: item.id,
+      station_number: item.number,
+      name: item.name,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      gps_verified: item.gps_verified
+    })
 
-        if (error) throw error
+    document.getElementById('stations-map')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center'
+    })
+  }
 
-        setNotice('تم إنشاء الحساب. إذا طُلب تأكيد البريد الإلكتروني، راجع بريدك لإتمام التسجيل.')
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: authEmail,
-          password: authPassword
-        })
+  async function ensureCitizenSession() {
+    const { data: current } = await supabase.auth.getUser()
 
-        if (error) throw error
-
-        setAuthOpen(false)
-        await loadData()
-      }
-    } catch (err: any) {
-      setError(err.message || 'تعذر إتمام العملية.')
-    } finally {
-      setBusy(false)
+    if (current.user) {
+      setUser(current.user)
+      return current.user
     }
-  }
 
-  async function handleLogout() {
-    await supabase.auth.signOut()
-    setUser(null)
-    setProfile(null)
+    // إنشاء جلسة مواطن مجهولة في الخلفية، بلا بريد أو كلمة مرور.
+    const { data, error } = await supabase.auth.signInAnonymously()
+
+    if (error) {
+      throw new Error(
+        'تعذر بدء جلسة المواطن. يجب تفعيل Anonymous Sign-ins في إعدادات Supabase.'
+      )
+    }
+
+    if (!data.user) {
+      throw new Error('تعذر إنشاء جلسة المواطن.')
+    }
+
+    setUser(data.user)
+    return data.user
   }
 
   async function submitRequest(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
 
-    if (!user) {
-      setAuthOpen(true)
-      return
-    }
+    const formElement = e.currentTarget
+    const form = new FormData(formElement)
 
     setBusy(true)
     setError('')
     setNotice('')
 
-    const form = new FormData(e.currentTarget)
-    const stationId = String(form.get('station_id') || '') || null
-    const description = String(form.get('description') || '')
-
     try {
+      const citizen = await ensureCitizenSession()
+
+      const stationId =
+        String(form.get('station_id') || '') || null
+
+      const description =
+        String(form.get('description') || '')
+
       if (service === 'complaint') {
         const { error } = await supabase.from('reports').insert({
-          citizen_id: user.id,
+          citizen_id: citizen.id,
           station_id: stationId,
           category: String(form.get('category')),
           subject: String(form.get('subject')),
           description,
           status: 'NEW'
         })
+
         if (error) throw error
 
       } else if (service === 'suggestion') {
         const { error } = await supabase.from('suggestions').insert({
-          citizen_id: user.id,
+          citizen_id: citizen.id,
           subject: String(form.get('subject')),
           message: description
         })
+
         if (error) throw error
 
       } else if (service === 'lost') {
         const { error } = await supabase.from('lost_found').insert({
-          citizen_id: user.id,
+          citizen_id: citizen.id,
           station_id: stationId,
           item_name: String(form.get('item_name')),
           description,
           item_type: String(form.get('item_type')),
           contact_phone: String(form.get('contact_phone'))
         })
+
         if (error) throw error
 
       } else if (service === 'assistance') {
         const { error } = await supabase.from('assistance_requests').insert({
-          citizen_id: user.id,
+          citizen_id: citizen.id,
           station_id: stationId,
           assistance_type: String(form.get('assistance_type')),
           details: description
         })
+
         if (error) throw error
 
       } else if (service === 'student') {
@@ -249,21 +379,24 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
         }
 
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-        const path = `${user.id}/${Date.now()}-${safeName}`
+        const path = `${citizen.id}/${Date.now()}-${safeName}`
 
         const { error: uploadError } = await supabase
-          .storage.from('student-documents')
+          .storage
+          .from('student-documents')
           .upload(path, file)
 
         if (uploadError) throw uploadError
 
-        const { error } = await supabase.from('student_card_applications').insert({
-          citizen_id: user.id,
-          application_type: String(form.get('application_type')),
-          university_name: String(form.get('university_name')),
-          document_path: path,
-          status: 'PENDING'
-        })
+        const { error } = await supabase
+          .from('student_card_applications')
+          .insert({
+            citizen_id: citizen.id,
+            application_type: String(form.get('application_type')),
+            university_name: String(form.get('university_name')),
+            document_path: path,
+            status: 'PENDING'
+          })
 
         if (error) throw error
 
@@ -272,10 +405,11 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
       }
 
       setNotice('تم استلام طلبك بنجاح.')
-      e.currentTarget.reset()
+      formElement.reset()
 
     } catch (err: any) {
-      setError(err.message || 'تعذر إرسال الطلب. يرجى المحاولة مرة أخرى.')
+      console.error('Request error:', err)
+      setError(err.message || 'تعذر إرسال الطلب.')
     } finally {
       setBusy(false)
     }
@@ -284,7 +418,15 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
   async function saveGps(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
 
-    if (!isOwner || !gpsStation) return
+    if (!isOwner) {
+      setError('هذه الخاصية متاحة لحساب المالك فقط.')
+      return
+    }
+
+    if (!gpsStation) {
+      setError('اختر المحطة أولًا.')
+      return
+    }
 
     const lat = Number(latitude)
     const lng = Number(longitude)
@@ -293,7 +435,7 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
       !Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180
     ) {
-      setError('يرجى إدخال إحداثيات صحيحة.')
+      setError('الإحداثيات غير صحيحة.')
       return
     }
 
@@ -314,61 +456,29 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
 
       if (error) throw error
 
-      setNotice('تم حفظ إحداثيات المحطة واعتمادها.')
+      setNotice('تم حفظ موقع المحطة واعتماد إحداثياتها.')
       await loadData()
 
     } catch (err: any) {
-      setError(err.message || 'تعذر حفظ إحداثيات المحطة.')
+      setError(err.message || 'تعذر حفظ موقع المحطة.')
     } finally {
       setBusy(false)
     }
   }
 
-  function showStation(number: number) {
-    const item = stationDirectory.find(s => s.number === number)
-    if (!item) return
-
-    // إنشاء اختيار للمحطة حتى لو لم يكن لها سجل GPS معتمد.
-    setSelectedStation({
-      id: item.id,
-      station_number: item.number,
-      name: item.name,
-      latitude: item.latitude,
-      longitude: item.longitude,
-      gps_verified: item.gps_verified
-    })
-
-    document.getElementById('stations-map')?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center'
-    })
-  }
-
-  const serviceTitle =
-    SERVICES.find(s => s.id === service)?.title ?? 'الخدمة'
-
-  const hasVerifiedLocation =
-    selectedStation?.gps_verified === true &&
-    selectedStation.latitude !== null &&
-    selectedStation.longitude !== null
-
-  // خريطة عامة للعرض فقط، وليست إحداثيات لأي محطة.
-  const generalMapUrl =
-    'https://www.openstreetmap.org/export/embed.html?bbox=31.0%2C29.8%2C31.5%2C30.2&layer=mapnik'
-
-  const stationMapUrl = hasVerifiedLocation
-    ? `https://www.openstreetmap.org/export/embed.html?bbox=${selectedStation!.longitude! - 0.012}%2C${selectedStation!.latitude! - 0.012}%2C${selectedStation!.longitude! + 0.012}%2C${selectedStation!.latitude! + 0.012}&layer=mapnik&marker=${selectedStation!.latitude}%2C${selectedStation!.longitude}`
-    : generalMapUrl
+  const mapSelection = selectedStation
 
   return (
     <div className="brt-site" dir="rtl">
 
       <header className="brt-topbar">
-        <a className="brt-logo" href="#">
-          <span className="brt-logo-symbol"><BusFront size={25} /></span>
+        <a className="brt-logo" href="#home">
+          <span className="brt-logo-symbol">
+            <BusFront size={25} />
+          </span>
           <span>
             <b>BRT SMART</b>
-            <small>منظومة الأتوبيس الترددي الذكية</small>
+            <small>المنظومة الرقمية الذكية</small>
           </span>
         </a>
 
@@ -380,21 +490,10 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
         </nav>
 
         <div className="brt-account-actions">
-          {user ? (
-            <>
-              <span className="brt-account-name">
-                {profile?.full_name || user.email}
-              </span>
-              <button className="brt-quiet-button" onClick={handleLogout}>
-                <LogOut size={16} /> خروج
-              </button>
-            </>
-          ) : (
-            <button className="brt-quiet-button" onClick={() => setAuthOpen(true)}>
-              <LogIn size={16} /> دخول المواطن
-            </button>
-          )}
-
+          <span className="brt-open-access">
+            <CheckCircle2 size={15} />
+            خدمات المواطنين متاحة مباشرة
+          </span>
           <button className="brt-admin-entry" onClick={onAdminClick}>
             بوابة الإدارة <ArrowLeft size={16} />
           </button>
@@ -405,32 +504,44 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
         <section className="brt-hero-section" id="home">
           <div className="brt-hero-content">
             <span className="brt-eyebrow">
-              <span /> نقل ذكي. تجربة أفضل.
+              <span /> منظومة نقل ذكية
             </span>
 
             <h1>
-              رحلتك اليومية<br />
-              <em>تبدأ من هنا</em>
+              رحلتك اليومية
+              <br />
+              <em>أصبحت أسهل</em>
             </h1>
 
             <p>
               بوابة رقمية موحدة لخدمات الأتوبيس الترددي.
-              تعرّف على المحطات، وقدّم طلباتك، واستفد من الخدمات الإلكترونية بسهولة.
+              استكشف المحطات، وقدّم طلباتك، وتابع خدماتك من مكان واحد.
             </p>
 
             <div className="brt-hero-buttons">
               <a href="#services" className="brt-primary-link">
-                استكشف الخدمات <ArrowLeft size={17} />
+                ابدأ استخدام الخدمات <ArrowLeft size={17} />
               </a>
               <a href="#stations" className="brt-text-link">
-                دليل المحطات <ChevronLeft size={17} />
+                استكشف المحطات
               </a>
             </div>
 
             <div className="brt-hero-facts">
-              <div><b>29</b><span>محطة على مسار الخط</span></div>
+              <div>
+                <b>29</b>
+                <span>محطة على المسار</span>
+              </div>
               <i />
-              <div><b>بوابة واحدة</b><span>لخدمات الركاب</span></div>
+              <div>
+                <b>بوابة موحدة</b>
+                <span>لخدمات الركاب</span>
+              </div>
+              <i />
+              <div>
+                <b>24/7</b>
+                <span>وصول إلكتروني</span>
+              </div>
             </div>
           </div>
 
@@ -441,24 +552,24 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
               alt="الأتوبيس الترددي"
             />
             <div className="brt-image-caption">
-              <span><BusFront size={19} /></span>
+              <span><BusFront size={20} /></span>
               <div>
                 <b>الأتوبيس الترددي</b>
-                <small>نحو تنقل أكثر سهولة</small>
+                <small>تنقل أكثر سهولة وذكاءً</small>
               </div>
             </div>
           </div>
-
-          <div className="brt-hero-index">01 <span /> 03</div>
         </section>
 
         <section className="brt-services-section brt-content-width" id="services">
           <div className="brt-section-head">
             <div>
               <span className="brt-section-kicker">الخدمات الإلكترونية</span>
-              <h2>خدماتك، في مكان واحد</h2>
+              <h2>كل خدماتك في مكان واحد</h2>
             </div>
-            <p>اختر الخدمة التي تحتاج إليها، وابدأ طلبك من خلال البوابة.</p>
+            <p>
+              اختر الخدمة المطلوبة. ستفتح لك مباشرة دون طلب بريد إلكتروني أو كلمة مرور.
+            </p>
           </div>
 
           <div className="brt-service-grid">
@@ -467,15 +578,15 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
 
               return (
                 <button
-                  className={`brt-service-card ${index === 0 ? 'brt-service-featured' : ''}`}
                   key={item.id}
+                  className={`brt-service-card ${index === 0 ? 'brt-service-featured' : ''}`}
                   onClick={() => openService(item.id)}
                 >
                   <span className="brt-service-card-icon">
-                    <Icon size={23} strokeWidth={1.8} />
+                    <Icon size={23} />
                   </span>
                   <span className="brt-service-card-title">{item.title}</span>
-                  <span className="brt-service-card-desc">{item.desc}</span>
+                  <span className="brt-service-card-desc">{item.description}</span>
                   <span className="brt-service-card-arrow">
                     <ArrowLeft size={17} />
                   </span>
@@ -493,7 +604,7 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
                 <h2>محطات الأتوبيس الترددي</h2>
               </div>
               <p>
-                استعرض المحطات بالترتيب، واعرض المواقع الجغرافية التي تم اعتمادها.
+                ابحث عن محطتك واعرض مواقع المحطات التي تم اعتماد إحداثياتها.
               </p>
             </div>
 
@@ -504,7 +615,7 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
                   <input
                     value={stationSearch}
                     onChange={e => setStationSearch(e.target.value)}
-                    placeholder="ابحث عن محطة بالاسم أو الرقم"
+                    placeholder="ابحث باسم المحطة أو رقمها"
                   />
                 </div>
 
@@ -520,9 +631,7 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
                       <span className="brt-station-number">
                         {String(s.number).padStart(2, '0')}
                       </span>
-
                       <span className="brt-station-name">{s.name}</span>
-
                       <span
                         className={`brt-station-status ${
                           s.gps_verified && s.latitude !== null && s.longitude !== null
@@ -530,7 +639,7 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
                             : ''
                         }`}
                         title={
-                          s.gps_verified ? 'موقع معتمد' : 'الموقع غير معتمد'
+                          s.gps_verified ? 'موقع معتمد' : 'لم يعتمد الموقع بعد'
                         }
                       />
                     </button>
@@ -547,65 +656,48 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
               <div className="brt-map-card" id="stations-map">
                 <div className="brt-map-card-head">
                   <div>
-                    <span>الخريطة الجغرافية</span>
+                    <span>نظام تحديد المواقع</span>
                     <h3>
-                      {selectedStation
-                        ? selectedStation.name
-                        : 'خريطة منطقة القاهرة'}
+                      {selectedStation?.name || 'خريطة المحطات'}
                     </h3>
                   </div>
-
-                  {hasVerifiedLocation && (
-                    <span className="brt-approved">
-                      <ShieldCheck size={15} /> موقع معتمد
-                    </span>
-                  )}
+                  <span className="brt-map-legend">
+                    <i /> موقع معتمد
+                  </span>
                 </div>
 
-                <iframe
-                  title="خريطة محطات الأتوبيس الترددي"
-                  src={stationMapUrl}
-                  width="100%"
-                  height="360"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  allowFullScreen
+                <InteractiveMap
+                  stations={stations}
+                  selectedStation={mapSelection}
                 />
 
-                {!selectedStation && (
-                  <div className="brt-map-note">
-                    اختر محطة من القائمة لعرض بيانات موقعها.
-                  </div>
-                )}
+                <div className="brt-map-footer">
+                  <MapPinned size={17} />
+                  {selectedStation
+                    ? selectedStation.gps_verified
+                      ? 'تم اعتماد إحداثيات هذه المحطة.'
+                      : 'لم يتم اعتماد إحداثيات هذه المحطة بعد.'
+                    : 'تظهر على الخريطة المحطات التي تم اعتماد مواقعها.'}
+                </div>
 
-                {selectedStation && !hasVerifiedLocation && (
-                  <div className="brt-map-note">
-                    <MapPin size={17} />
-                    لم يتم اعتماد إحداثيات هذه المحطة بعد.
-                    الخريطة المعروضة عامة وليست موقعًا للمحطة.
-                  </div>
-                )}
-
-                {hasVerifiedLocation && (
-                  <a
-                    className="brt-directions-link"
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${selectedStation!.latitude},${selectedStation!.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Navigation size={16} />
-                    الاتجاهات إلى المحطة
-                  </a>
-                )}
+                {selectedStation?.gps_verified &&
+                  selectedStation.latitude !== null &&
+                  selectedStation.longitude !== null && (
+                    <a
+                      className="brt-directions-link"
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${selectedStation.latitude},${selectedStation.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Navigation size={16} />
+                      الاتجاهات إلى المحطة
+                    </a>
+                  )}
               </div>
             </div>
 
             {loading && (
               <p className="brt-loading-text">جارٍ تحميل بيانات المحطات...</p>
-            )}
-
-            {error && !service && !authOpen && (
-              <p className="brt-error-message">{error}</p>
             )}
           </div>
         </section>
@@ -614,63 +706,106 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
           <section className="brt-owner-section brt-content-width">
             <div className="brt-section-head">
               <div>
-                <span className="brt-section-kicker">إدارة المنظومة</span>
+                <span className="brt-section-kicker">صلاحيات المالك</span>
                 <h2>إدارة مواقع المحطات</h2>
               </div>
-              <p>هذه الخاصية متاحة لحساب المالك فقط.</p>
+              <p>
+                اختر المحطة ثم اضغط على موقعها الصحيح على الخريطة لحفظ الإحداثيات.
+              </p>
             </div>
 
-            <form className="brt-gps-form" onSubmit={saveGps}>
-              <label>
-                اختر المحطة
-                <select
-                  value={gpsStation}
-                  onChange={e => {
-                    const s = stations.find(x => x.id === e.target.value)
-                    setGpsStation(e.target.value)
-                    setLatitude(s?.latitude == null ? '' : String(s.latitude))
-                    setLongitude(s?.longitude == null ? '' : String(s.longitude))
+            <div className="brt-gps-layout">
+              <form className="brt-gps-form" onSubmit={saveGps}>
+                <label>
+                  المحطة
+                  <select
+                    value={gpsStation}
+                    onChange={e => {
+                      const id = e.target.value
+                      const station = stations.find(s => s.id === id)
+
+                      setGpsStation(id)
+                      setLatitude(
+                        station?.latitude == null
+                          ? ''
+                          : String(station.latitude)
+                      )
+                      setLongitude(
+                        station?.longitude == null
+                          ? ''
+                          : String(station.longitude)
+                      )
+                    }}
+                    required
+                  >
+                    <option value="">اختر المحطة</option>
+                    {stations.map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.station_number}. {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="brt-coordinate-fields">
+                  <label>
+                    خط العرض
+                    <input
+                      type="number"
+                      step="any"
+                      value={latitude}
+                      onChange={e => setLatitude(e.target.value)}
+                      placeholder="Latitude"
+                      required
+                    />
+                  </label>
+
+                  <label>
+                    خط الطول
+                    <input
+                      type="number"
+                      step="any"
+                      value={longitude}
+                      onChange={e => setLongitude(e.target.value)}
+                      placeholder="Longitude"
+                      required
+                    />
+                  </label>
+                </div>
+
+                <p className="brt-gps-hint">
+                  <MapPin size={16} />
+                  اضغط على الخريطة لتحديد الموقع تلقائيًا في الحقول.
+                </p>
+
+                <button type="submit" disabled={busy || !gpsStation}>
+                  {busy ? 'جارٍ الحفظ...' : 'حفظ واعتماد الموقع'}
+                </button>
+
+                {error && <p className="brt-error-message">{error}</p>}
+                {notice && <p className="brt-success-message">{notice}</p>}
+              </form>
+
+              <div className="brt-gps-map-card">
+                <div className="brt-map-card-head">
+                  <div>
+                    <span>أداة تحديد الموقع</span>
+                    <h3>اضغط على الخريطة لاختيار الإحداثيات</h3>
+                  </div>
+                  <span className="brt-pick-label">وضع تحديد الموقع</span>
+                </div>
+
+                <InteractiveMap
+                  stations={stations}
+                  selectedStation={selectedGpsStation}
+                  pickMode
+                  onPick={(lat, lng) => {
+                    setLatitude(lat.toFixed(7))
+                    setLongitude(lng.toFixed(7))
                   }}
-                  required
-                >
-                  <option value="">تحديد المحطة</option>
-                  {stations.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.station_number}. {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                خط العرض (Latitude)
-                <input
-                  type="number"
-                  step="any"
-                  value={latitude}
-                  onChange={e => setLatitude(e.target.value)}
-                  required
                 />
-              </label>
-
-              <label>
-                خط الطول (Longitude)
-                <input
-                  type="number"
-                  step="any"
-                  value={longitude}
-                  onChange={e => setLongitude(e.target.value)}
-                  required
-                />
-              </label>
-
-              <button type="submit" disabled={busy || !gpsStation}>
-                {busy ? 'جارٍ الحفظ...' : 'حفظ واعتماد الإحداثيات'}
-              </button>
-
-              {error && <p className="brt-error-message">{error}</p>}
-              {notice && <p className="brt-success-message">{notice}</p>}
-            </form>
+              </div>
+            </div>
           </section>
         )}
 
@@ -678,11 +813,11 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
           <div className="brt-content-width brt-about-inner">
             <div>
               <span className="brt-section-kicker">عن BRT SMART</span>
-              <h2>خدمات النقل في تجربة رقمية موحدة</h2>
+              <h2>تجربة رقمية أكثر سهولة لخدمات النقل</h2>
             </div>
             <p>
               منصة رقمية مستقلة تهدف إلى تسهيل الوصول إلى خدمات الأتوبيس الترددي،
-              وتحسين تجربة الركاب، وتوفير قنوات إلكترونية للتواصل وتقديم الطلبات.
+              وتوفير قنوات إلكترونية للطلبات والمقترحات والتواصل مع إدارة المنظومة.
             </p>
           </div>
         </section>
@@ -690,14 +825,11 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
 
       <footer className="brt-footer">
         <div className="brt-content-width brt-footer-inner">
-          <a className="brt-logo brt-footer-logo" href="#">
-            <span className="brt-logo-symbol"><BusFront size={23} /></span>
-            <span>
-              <b>BRT SMART</b>
-              <small>منظومة الأتوبيس الترددي الذكية</small>
-            </span>
-          </a>
-          <p>بوابة رقمية مستقلة لخدمات ركاب الأتوبيس الترددي.</p>
+          <div className="brt-footer-brand">
+            <BusFront size={22} />
+            <b>BRT SMART</b>
+          </div>
+          <span>بوابة رقمية مستقلة لخدمات ركاب الأتوبيس الترددي</span>
           <span>© BRT SMART</span>
         </div>
       </footer>
@@ -712,14 +844,19 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
               <X size={20} />
             </button>
 
-            <span className="brt-section-kicker">الخدمات الإلكترونية</span>
+            <span className="brt-section-kicker">خدمات المواطنين</span>
             <h2>{serviceTitle}</h2>
+            <p className="brt-dialog-intro">
+              املأ البيانات المطلوبة لإرسال طلبك. لا تحتاج إلى بريد إلكتروني أو كلمة مرور.
+            </p>
 
             {service === 'ticket' || service === 'jobs' ? (
               <div className="brt-service-unavailable">
+                <Clock3 size={25} />
+                <h3>الخدمة قيد التجهيز</h3>
                 <p>
-                  هذه الخدمة قيد استكمال الربط الإلكتروني. لن يتم تسجيل طلب
-                  أو تحصيل أي مبلغ قبل تفعيلها واختبارها.
+                  لم يتم تفعيل الربط الإلكتروني لهذه الخدمة بعد.
+                  لن يتم تسجيل طلب غير مكتمل أو تحصيل أي مبالغ.
                 </p>
               </div>
             ) : (
@@ -765,8 +902,14 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
                       <input name="item_name" required />
                     </label>
                     <label>
-                      رقم للتواصل
-                      <input name="contact_phone" required />
+                      رقم الهاتف للتواصل
+                      <input
+                        name="contact_phone"
+                        type="tel"
+                        inputMode="tel"
+                        placeholder="01xxxxxxxxx"
+                        required
+                      />
                     </label>
                   </>
                 )}
@@ -805,7 +948,6 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
                         required
                       />
                     </label>
-                    <small>يرجى إرفاق مستند واضح بصيغة PDF أو صورة.</small>
                   </>
                 )}
 
@@ -824,8 +966,13 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
                 )}
 
                 <label>
-                  التفاصيل
-                  <textarea name="description" rows={4} required />
+                  تفاصيل الطلب
+                  <textarea
+                    name="description"
+                    rows={4}
+                    placeholder="اكتب التفاصيل هنا..."
+                    required
+                  />
                 </label>
 
                 {error && <p className="brt-error-message">{error}</p>}
@@ -833,96 +980,10 @@ export default function Portal({ onAdminClick }: { onAdminClick: () => void }) {
 
                 <button type="submit" disabled={busy}>
                   {busy ? 'جارٍ إرسال الطلب...' : 'إرسال الطلب'}
+                  <ArrowLeft size={17} />
                 </button>
               </form>
             )}
-          </div>
-        </div>
-      )}
-
-      {authOpen && (
-        <div className="brt-overlay" onClick={() => setAuthOpen(false)}>
-          <div
-            className="brt-dialog brt-auth-dialog"
-            onClick={e => e.stopPropagation()}
-          >
-            <button
-              className="brt-dialog-close"
-              onClick={() => setAuthOpen(false)}
-            >
-              <X size={20} />
-            </button>
-
-            <span className="brt-section-kicker">حساب المواطن</span>
-            <h2>{register ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}</h2>
-
-            <form className="brt-request-form" onSubmit={handleAuth}>
-              {register && (
-                <>
-                  <label>
-                    الاسم بالكامل
-                    <input
-                      value={fullName}
-                      onChange={e => setFullName(e.target.value)}
-                      required
-                    />
-                  </label>
-                  <label>
-                    رقم الهاتف
-                    <input
-                      value={phone}
-                      onChange={e => setPhone(e.target.value)}
-                      required
-                    />
-                  </label>
-                </>
-              )}
-
-              <label>
-                البريد الإلكتروني
-                <input
-                  type="email"
-                  value={authEmail}
-                  onChange={e => setAuthEmail(e.target.value)}
-                  required
-                />
-              </label>
-
-              <label>
-                كلمة المرور
-                <input
-                  type="password"
-                  value={authPassword}
-                  onChange={e => setAuthPassword(e.target.value)}
-                  minLength={6}
-                  required
-                />
-              </label>
-
-              {error && <p className="brt-error-message">{error}</p>}
-              {notice && <p className="brt-success-message">{notice}</p>}
-
-              <button type="submit" disabled={busy}>
-                {busy
-                  ? 'جارٍ التنفيذ...'
-                  : register
-                    ? 'إنشاء الحساب'
-                    : 'دخول'}
-              </button>
-            </form>
-
-            <button
-              className="brt-auth-switch"
-              onClick={() => {
-                setRegister(!register)
-                setError('')
-                setNotice('')
-              }}
-            >
-              {register
-                ? 'لديك حساب بالفعل؟ سجّل الدخول'
-                : 'ليس لديك حساب؟ أنشئ حسابًا جديدًا'}
-            </button>
           </div>
         </div>
       )}
