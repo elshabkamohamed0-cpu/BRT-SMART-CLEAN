@@ -1,233 +1,397 @@
 import { useMemo, useState } from 'react'
 
-const stations = [
-  'إسكندرية الزراعي', 'أحمد عبد الرحيم', 'شبرا / بنها',
-  'بهتيم', 'مسطرد', 'الخصوص', 'المرج', 'محمد نجيب',
-  'مؤسسة الزكاة', 'إبراهيم عرابي', 'السلام', 'عدلي منصور',
-  'طريق السويس', 'أكاديمية الشرطة', 'المشير طنطاوي', 'الجولف',
-  'المعادي', 'زهراء المعادي', 'المقطم', 'الأوتوستراد',
-  'الجزائر', 'الإمامين', 'الزهراء', 'البحر الأعظم',
-  'العمرانية', 'الطالبية', 'المريوطية', 'المنصورية', 'صن كابيتال'
+type Station = {
+  id: number
+  name: string
+}
+
+const stations: Station[] = [
+  { id: 1, name: 'إسكندرية الزراعي' },
+  { id: 2, name: 'أحمد عبد الرحيم' },
+  { id: 3, name: 'شبرا / بنها' },
+  { id: 4, name: 'بهتيم' },
+  { id: 5, name: 'مسطرد' },
+  { id: 6, name: 'الخصوص' },
+  { id: 7, name: 'المرج' },
+  { id: 8, name: 'محمد نجيب' },
+  { id: 9, name: 'مؤسسة الزكاة' },
+  { id: 10, name: 'إبراهيم عرابي' },
+  { id: 11, name: 'السلام' },
+  { id: 12, name: 'عدلي منصور' },
+  { id: 13, name: 'طريق السويس' },
+  { id: 14, name: 'أكاديمية الشرطة' },
+  { id: 15, name: 'المشير طنطاوي' },
+  { id: 16, name: 'الجولف' },
+  { id: 17, name: 'المعادي' },
+  { id: 18, name: 'زهراء المعادي' },
+  { id: 19, name: 'المقطم' },
+  { id: 20, name: 'الأوتوستراد' },
+  { id: 21, name: 'الجزائر' },
+  { id: 22, name: 'الإمامين' },
+  { id: 23, name: 'الزهراء' },
+  { id: 24, name: 'البحر الأعظم' },
+  { id: 25, name: 'العمرانية' },
+  { id: 26, name: 'الطالبية' },
+  { id: 27, name: 'المريوطية' },
+  { id: 28, name: 'المنصورية' },
+  { id: 29, name: 'صن كابيتال' },
 ]
 
 const services = [
-  { icon: '🎫', title: 'حجز التذاكر', desc: 'احجز رحلتك واستلم تذكرتك الإلكترونية', tag: 'الرحلات' },
-  { icon: '🎓', title: 'حجز كارنيهات الطلاب', desc: 'قدّم طلب حجز كارنيه الطلاب وتابع حالة طلبك', tag: 'خدمات الطلاب' },
-  { icon: '📍', title: 'المحطات و GPS', desc: 'ابحث عن المحطات واعرف مواقعها ومساراتها', tag: 'دليل المحطات' },
-  { icon: '📝', title: 'الشكاوى والبلاغات', desc: 'قدّم شكوى وتابع حالة البلاغ', tag: 'خدمة المواطنين' },
-  { icon: '💡', title: 'المقترحات', desc: 'شاركنا أفكارك لتطوير خدمات BRT', tag: 'تواصل معنا' },
-  { icon: '💼', title: 'الوظائف', desc: 'اكتشف فرص العمل وقدّم طلبك', tag: 'التوظيف' },
-  { icon: '🔎', title: 'المفقودات', desc: 'استعلم عن المفقودات وسجّل بلاغًا', tag: 'المساعدة' },
-  { icon: '♿', title: 'طلب المساعدة', desc: 'اطلب المساعدة أثناء رحلتك', tag: 'إمكانية الوصول' },
+  { icon: '🎫', title: 'حجز التذاكر', desc: 'احجز تذكرتك إلكترونيًا وتابع رحلتك', color: 'blue' },
+  { icon: '🎓', title: 'حجز كارنيهات الطلاب', desc: 'قدّم طلب إصدار أو تجديد كارنيه الطالب', color: 'cyan' },
+  { icon: '📢', title: 'الشكاوى والبلاغات', desc: 'أرسل شكواك وتابع حالة الطلب', color: 'blue' },
+  { icon: '💡', title: 'المقترحات', desc: 'شاركنا أفكارك لتطوير خدمات BRT', color: 'purple' },
+  { icon: '💼', title: 'الوظائف', desc: 'تعرّف على فرص العمل وقدّم طلبك', color: 'cyan' },
+  { icon: '🧳', title: 'المفقودات', desc: 'استعلم عن المفقودات أو سجّل بلاغًا', color: 'orange' },
+  { icon: '♿', title: 'طلب المساعدة', desc: 'اطلب المساعدة أثناء رحلتك', color: 'green' },
+  { icon: '🔔', title: 'متابعة الطلبات', desc: 'تابع آخر تحديثات طلباتك', color: 'purple' },
 ]
 
-export default function Portal({ onAdminClick }: { onAdminClick?: () => void }) {
+type PortalProps = {
+  onAdminClick?: () => void
+}
+
+export default function Portal({ onAdminClick }: PortalProps) {
   const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Station | null>(null)
+  const [notice, setNotice] = useState('')
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const filteredStations = useMemo(
-    () => stations.filter(s => s.includes(search.trim())),
+    () => stations.filter(s => s.name.includes(search.trim())),
     [search]
   )
 
+  const openService = (name: string) => {
+    setNotice(`سيتم تفعيل خدمة ${name} وربطها بنظام الطلبات.`)
+  }
+
+  const mapSearch = (station: Station) =>
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      `محطة الأتوبيس الترددي ${station.name} مصر`
+    )}`
+
   return (
-    <main className="brt" dir="rtl">
+    <div dir="rtl" className="brt-site">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
         *{box-sizing:border-box}
-        .brt{font-family:Cairo,Arial,sans-serif;background:#f4f8fd;color:#102d4c;min-height:100vh}
-        .brt button,.brt input{font-family:inherit}
-        .header{background:#fff;border-bottom:1px solid #e4edf6}
-        .nav{max-width:1320px;margin:auto;padding:15px 25px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-        .logo{display:flex;align-items:center;gap:12px}
-        .logo-icon{width:48px;height:48px;border-radius:13px;background:#e8f3ff;display:grid;place-items:center;font-size:28px}
-        .logo-name{font-size:23px;font-weight:900;color:#07549b;line-height:1.2}
-        .logo-sub{font-size:10px;color:#627b96}
-        .navlinks{display:flex;gap:25px;align-items:center;font-size:13px;font-weight:700}
-        .navlinks a{color:#284965;text-decoration:none}
-        .admin{border:0;border-radius:9px;background:#07549b;color:white;padding:12px 20px;font-weight:800;cursor:pointer}
-        .hero{background:linear-gradient(110deg,#052c55,#075ba5);color:white;overflow:hidden}
-        .hero-inner{max-width:1320px;margin:auto;display:grid;grid-template-columns:1.15fr .85fr;min-height:440px;align-items:center;padding:35px 25px;gap:35px}
-        .hero-photo{height:350px;border-radius:20px;overflow:hidden;background:#dce9f5;box-shadow:0 20px 55px #001d3c66}
-        .hero-photo img{width:100%;height:100%;object-fit:cover;display:block}
-        .eyebrow{font-size:12px;color:#9ed4ff;font-weight:800;letter-spacing:1.5px}
-        .hero h1{font-size:clamp(32px,4vw,53px);line-height:1.45;margin:13px 0;font-weight:900}
-        .hero h1 span{color:#91d0ff}
-        .hero p{color:#d7eaff;font-size:15px;line-height:2;margin:0 0 23px;max-width:570px}
-        .hero-actions{display:flex;gap:12px;flex-wrap:wrap}
-        .hero-actions button{padding:13px 22px;border-radius:9px;font-weight:800;cursor:pointer}
-        .hero-main{background:white;color:#07549b;border:0}
-        .hero-alt{background:transparent;color:white;border:1px solid #8abce8}
-        .quick{max-width:1320px;margin:-28px auto 0;position:relative;z-index:1;padding:0 25px}
-        .quick-inner{background:white;border:1px solid #e2edf7;border-radius:16px;box-shadow:0 12px 35px #143a5d16;display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden}
-        .quick-item{padding:18px 20px;display:flex;align-items:center;gap:13px;border-left:1px solid #edf2f8}
-        .quick-icon{width:43px;height:43px;border-radius:12px;background:#eaf4ff;display:grid;place-items:center;font-size:22px}
-        .quick-item strong{font-size:13px;display:block}
-        .quick-item small{font-size:10px;color:#71879d}
-        .section{max-width:1320px;margin:auto;padding:55px 25px}
-        .section-head{text-align:center;margin-bottom:28px}
-        .kicker{color:#1478c5;font-size:11px;font-weight:900;letter-spacing:1px}
-        .section h2{font-size:29px;margin:6px 0;font-weight:900;color:#10385f}
-        .section-head p{color:#71869b;font-size:13px;margin:5px 0}
-        .services{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-        .service{background:white;border:1px solid #e3edf7;border-radius:14px;padding:22px;text-align:right;cursor:pointer;min-height:180px;transition:.2s;box-shadow:0 4px 15px #153c5b08}
-        .service:hover{transform:translateY(-4px);border-color:#8fc5f0;box-shadow:0 12px 25px #153c5b15}
-        .service-icon{width:48px;height:48px;border-radius:13px;background:#eaf4ff;display:grid;place-items:center;font-size:25px;margin-bottom:14px}
-        .service strong{font-size:16px;display:block}
-        .service p{font-size:11px;color:#71869b;line-height:1.9;margin:7px 0 12px}
-        .service small{color:#0874bd;font-weight:800;font-size:10px}
-        .station-section{background:#eaf3fc;border-top:1px solid #dceaf7;border-bottom:1px solid #dceaf7}
-        .station-layout{max-width:1270px;margin:auto;padding:45px 25px;display:grid;grid-template-columns:1fr 1fr;gap:25px;align-items:stretch}
-        .station-panel,.map-panel{background:white;border:1px solid #dce8f4;border-radius:16px;padding:23px;box-shadow:0 7px 25px #183c5b0b}
-        .station-panel h3,.map-panel h3{margin:0 0 7px;font-size:20px}
-        .muted{font-size:12px;color:#72869b;line-height:1.9}
-        .station-search{width:100%;padding:12px 14px;border:1px solid #dce7f2;border-radius:9px;margin:15px 0;outline:none}
-        .station-search:focus{border-color:#1680cf}
-        .station-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:265px;overflow:auto}
-        .station-row{padding:10px;border:1px solid #edf1f6;border-radius:8px;font-size:11px;display:flex;gap:8px;align-items:center}
-        .station-number{background:#eaf4ff;color:#075da7;border-radius:6px;padding:3px 7px;font-weight:900}
-        .map-visual{margin-top:15px;border-radius:12px;min-height:235px;background:linear-gradient(135deg,#dceefa,#eff6fc);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:25px;color:#14558a}
-        .map-symbol{font-size:54px}
-        .map-visual strong{font-size:17px;margin:8px}
-        .map-visual p{font-size:11px;line-height:1.9;color:#607b96;max-width:340px}
-        .map-link{display:inline-block;background:#075ba5;color:white;text-decoration:none;border-radius:8px;padding:11px 17px;font-size:12px;font-weight:800;margin-top:8px}
-        .student-banner{max-width:1270px;margin:45px auto;padding:0 25px}
-        .student-inner{background:linear-gradient(110deg,#07325e,#0874bd);color:white;border-radius:17px;padding:27px 30px;display:flex;justify-content:space-between;align-items:center;gap:20px}
-        .student-inner h3{margin:0;font-size:22px}
-        .student-inner p{font-size:12px;color:#d8eaff;margin:7px 0 0}
-        .student-inner button{background:white;color:#07549b;border:0;border-radius:9px;padding:12px 20px;font-weight:900;cursor:pointer;white-space:nowrap}
-        .footer{background:#061e39;color:#c6d8e9;padding:30px 25px}
-        .footer-inner{max-width:1270px;margin:auto;display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;font-size:11px}
-        .modal-bg{position:fixed;inset:0;background:#06182dcc;z-index:5;display:grid;place-items:center;padding:20px}
-        .modal{background:white;border-radius:15px;padding:28px;max-width:420px;width:100%;text-align:center}
-        .modal h3{margin:0 0 10px}
-        .modal p{font-size:13px;color:#6c8197;line-height:2}
-        .modal button{border:0;border-radius:8px;background:#075ba5;color:white;padding:11px 25px;font-weight:800;cursor:pointer}
-        @media(max-width:900px){.navlinks{display:none}.hero-inner{grid-template-columns:1fr}.hero-photo{height:280px}.quick-inner{grid-template-columns:repeat(2,1fr)}.services{grid-template-columns:repeat(2,1fr)}.station-layout{grid-template-columns:1fr}}
-        @media(max-width:540px){.nav{padding:12px 15px}.logo-name{font-size:19px}.admin{padding:10px 12px;font-size:11px}.hero-inner{padding:28px 17px}.hero-photo{height:205px}.hero h1{font-size:32px}.quick{padding:0 13px}.quick-inner{grid-template-columns:1fr 1fr}.quick-item{padding:12px 9px;gap:8px}.quick-item strong{font-size:10px}.quick-item small{font-size:9px}.section{padding:40px 15px}.section h2{font-size:24px}.services{gap:9px}.service{padding:14px;min-height:175px}.service strong{font-size:13px}.station-layout{padding:35px 14px}.station-list{grid-template-columns:1fr}.student-inner{margin:0 14px;padding:22px;flex-direction:column;align-items:flex-start}.student-banner{padding:0;margin:35px 0}.footer-inner{flex-direction:column}}
+        html{scroll-behavior:smooth}
+        body{margin:0}
+        .brt-site{font-family:'Cairo',sans-serif;background:#f3f7fc;color:#102d53;min-height:100vh}
+        .brt-wrap{width:min(1240px,92%);margin:auto}
+        .brt-header{background:#062d5d;color:white;position:relative;z-index:5;box-shadow:0 5px 22px #001c3d25}
+        .brt-nav{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:22px}
+        .brt-brand{display:flex;align-items:center;gap:12px;color:white;text-decoration:none}
+        .brt-brand-mark{width:52px;height:52px;border-radius:15px;background:#fff;color:#0864b8;display:grid;place-items:center;font-size:27px;font-weight:900}
+        .brt-brand strong{font-size:23px;line-height:1.2;display:block;letter-spacing:.5px}
+        .brt-brand small{font-size:11px;color:#c6def8}
+        .brt-links{display:flex;align-items:center;gap:27px}
+        .brt-links a{color:#e8f3ff;text-decoration:none;font-size:13px;font-weight:700;transition:.2s}
+        .brt-links a:hover{color:#54c8ff}
+        .brt-admin{border:1px solid #65bfff;background:#0875cf;color:white;border-radius:30px;padding:11px 19px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+        .brt-mobile{display:none;background:transparent;color:white;border:0;font-size:27px;cursor:pointer}
+        .brt-hero{position:relative;overflow:hidden;background:#052c5b;color:white;min-height:440px}
+        .brt-hero-grid{display:grid;grid-template-columns:1.08fr .92fr;min-height:440px;align-items:center;gap:20px}
+        .brt-hero-copy{padding:55px 0 65px;position:relative;z-index:2}
+        .brt-eyebrow{display:inline-flex;align-items:center;gap:8px;background:#ffffff17;border:1px solid #ffffff30;color:#a8e6ff;border-radius:30px;padding:8px 15px;font-size:12px;font-weight:800}
+        .brt-hero h1{font-size:clamp(36px,5vw,58px);line-height:1.35;margin:20px 0 13px;font-weight:900}
+        .brt-hero h1 span{color:#55d2ff}
+        .brt-hero-copy p{color:#d6e8fa;font-size:16px;line-height:2;max-width:520px;margin:0 0 25px}
+        .brt-primary{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(110deg,#00a9ed,#0870d5);color:white;text-decoration:none;border:0;border-radius:30px;padding:13px 24px;font:inherit;font-size:14px;font-weight:900;box-shadow:0 10px 25px #008de455;cursor:pointer}
+        .brt-secondary{display:inline-flex;align-items:center;gap:8px;border:1px solid #ffffff70;color:white;text-decoration:none;border-radius:30px;padding:12px 20px;font-size:13px;font-weight:800;margin-right:9px}
+        .brt-hero-photo{height:390px;position:relative;align-self:end;display:flex;align-items:center}
+        .brt-hero-photo:before{content:'';position:absolute;inset:30px -30px 0 0;background:linear-gradient(135deg,#0876c9,#00b6e8);border-radius:45% 18% 0 0;opacity:.28;transform:skewX(-8deg)}
+        .brt-hero-photo img{position:relative;width:100%;height:330px;object-fit:cover;border-radius:28px 28px 0 0;box-shadow:0 20px 50px #00152d80}
+        .brt-photo-note{position:absolute;bottom:15px;right:15px;background:#062d5ddd;color:white;padding:8px 13px;border-radius:20px;font-size:10px}
+        .brt-stats{position:relative;margin-top:-34px;z-index:3}
+        .brt-stats-inner{background:white;border-radius:20px;box-shadow:0 12px 35px #0a37651a;display:grid;grid-template-columns:repeat(4,1fr);padding:19px 12px}
+        .brt-stat{display:flex;align-items:center;justify-content:center;gap:13px;border-left:1px solid #e0eaf4;padding:5px 12px}
+        .brt-stat:last-child{border:0}
+        .brt-stat-icon{width:46px;height:46px;border-radius:14px;background:#e9f5ff;color:#0875c9;display:grid;place-items:center;font-size:23px}
+        .brt-stat strong{display:block;font-size:16px;color:#0a3768}
+        .brt-stat small{font-size:11px;color:#71839b}
+        .brt-section{padding:68px 0 12px}
+        .brt-section-head{text-align:center;margin-bottom:28px}
+        .brt-kicker{font-size:12px;font-weight:900;color:#0786d8}
+        .brt-section-head h2{font-size:29px;margin:5px 0;color:#082f60;font-weight:900}
+        .brt-section-head p{margin:0;color:#71839b;font-size:13px}
+        .brt-service-layout{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+        .brt-service{background:white;border:1px solid #e8eff7;border-radius:17px;padding:22px 19px;min-height:180px;text-align:right;box-shadow:0 5px 18px #173d6510;transition:.22s;cursor:pointer;font-family:inherit;color:inherit}
+        .brt-service:hover{transform:translateY(-5px);box-shadow:0 14px 28px #173d651b;border-color:#9bd8ff}
+        .brt-service-icon{width:51px;height:51px;border-radius:15px;background:#e8f5ff;display:grid;place-items:center;font-size:25px;margin-bottom:13px}
+        .brt-service h3{font-size:16px;margin:0 0 5px;font-weight:900;color:#103765}
+        .brt-service p{font-size:12px;line-height:1.8;color:#77879c;margin:0}
+        .brt-service-more{font-size:11px;color:#0879c9;font-weight:900;display:block;margin-top:12px}
+        .brt-feature{background:linear-gradient(110deg,#06336a,#0878c6);border-radius:23px;color:white;padding:30px;display:flex;align-items:center;justify-content:space-between;gap:20px;overflow:hidden;position:relative}
+        .brt-feature h2{font-size:25px;margin:0 0 7px}
+        .brt-feature p{font-size:13px;color:#d3e9fb;margin:0}
+        .brt-feature .brt-primary{background:white;color:#07518e;box-shadow:none;white-space:nowrap}
+        .brt-stations{display:grid;grid-template-columns:.9fr 1.1fr;gap:22px;align-items:stretch}
+        .brt-station-panel{background:white;border:1px solid #e4edf6;border-radius:20px;padding:23px;box-shadow:0 7px 24px #173d650d}
+        .brt-station-panel h3{font-size:20px;margin:0 0 5px;color:#0a3568}
+        .brt-station-panel>p{font-size:12px;color:#8290a2;margin:0 0 17px}
+        .brt-search{width:100%;border:1px solid #dce7f2;border-radius:12px;padding:13px 15px;font:inherit;font-size:13px;outline:none;background:#f9fbfe}
+        .brt-search:focus{border-color:#159ce6;box-shadow:0 0 0 3px #159ce619}
+        .brt-station-list{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px;max-height:365px;overflow:auto;padding-left:3px}
+        .brt-station{display:flex;align-items:center;gap:9px;border:1px solid #eaf0f7;border-radius:11px;background:#fbfdff;padding:9px;text-align:right;font:inherit;cursor:pointer;color:#24476c;min-width:0}
+        .brt-station:hover,.brt-station.active{background:#eaf6ff;border-color:#65b9ed}
+        .brt-station-num{width:27px;height:27px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;background:#087bce;color:white;font-size:11px;font-weight:900}
+        .brt-station-name{font-size:11px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .brt-map-panel{background:linear-gradient(145deg,#eaf5ff,#d9eafa);border-radius:20px;min-height:460px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+        .brt-map-art{position:absolute;inset:0;opacity:.55;background-image:linear-gradient(30deg,transparent 47%,#9fc7e7 48%,#9fc7e7 50%,transparent 51%),linear-gradient(120deg,transparent 47%,#b3d3ec 48%,#b3d3ec 50%,transparent 51%);background-size:90px 90px}
+        .brt-map-content{position:relative;z-index:1}
+        .brt-map-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+        .brt-map-top h3{font-size:20px;margin:0;color:#07356b}
+        .brt-map-top span{font-size:11px;background:white;padding:7px 12px;border-radius:20px;color:#0874bd;font-weight:900}
+        .brt-route-visual{position:relative;min-height:230px;display:flex;align-items:center;justify-content:center}
+        .brt-route-line{width:78%;height:5px;background:#1688d4;border-radius:20px;transform:rotate(-13deg);position:absolute;box-shadow:0 0 0 5px #1688d41a}
+        .brt-route-dot{position:absolute;width:17px;height:17px;background:#fff;border:5px solid #087bd0;border-radius:50%;box-shadow:0 3px 9px #164f7b40}
+        .brt-route-dot:nth-child(2){top:35%;right:17%}
+        .brt-route-dot:nth-child(3){top:53%;right:34%}
+        .brt-route-dot:nth-child(4){top:62%;right:51%}
+        .brt-route-dot:nth-child(5){top:72%;right:69%}
+        .brt-route-dot:nth-child(6){top:79%;right:84%}
+        .brt-selected{background:white;border:1px solid #d8e9f8;border-radius:15px;padding:15px;box-shadow:0 5px 15px #0d3b6610}
+        .brt-selected strong{display:block;font-size:14px;color:#0a3567}
+        .brt-selected small{display:block;color:#8291a2;font-size:11px;margin:4px 0 10px}
+        .brt-map-link{display:inline-flex;background:#0874c4;color:white;text-decoration:none;border-radius:25px;padding:9px 15px;font-size:11px;font-weight:900}
+        .brt-map-warning{font-size:10px;color:#71869b;margin-top:9px;line-height:1.7}
+        .brt-footer{margin-top:65px;background:#052b59;color:white;padding:27px 0}
+        .brt-footer-inner{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+        .brt-footer strong{font-size:17px}
+        .brt-footer p{font-size:11px;color:#c2d9ee;margin:4px 0 0}
+        .brt-footer small{font-size:10px;color:#b9cfe4}
+        .brt-modal-back{position:fixed;inset:0;background:#00172dbb;z-index:20;display:grid;place-items:center;padding:20px}
+        .brt-modal{background:white;border-radius:20px;padding:25px;width:min(420px,100%);box-shadow:0 20px 70px #00152d55}
+        .brt-modal h3{margin:0 0 9px;color:#0a3567}
+        .brt-modal p{font-size:13px;color:#71839a;line-height:1.8}
+        .brt-modal button{border:0;background:#0875c8;color:white;padding:10px 20px;border-radius:25px;font:inherit;font-weight:800;cursor:pointer}
+        @media(max-width:900px){
+          .brt-links{gap:13px}.brt-links a{font-size:11px}
+          .brt-hero-grid{grid-template-columns:1fr 1fr}
+          .brt-service-layout{grid-template-columns:repeat(2,1fr)}
+          .brt-stats-inner{grid-template-columns:repeat(2,1fr);gap:10px}
+          .brt-stat:nth-child(2){border:0}
+          .brt-stations{grid-template-columns:1fr}
+        }
+        @media(max-width:620px){
+          .brt-wrap{width:91%}
+          .brt-nav{min-height:70px}
+          .brt-brand strong{font-size:19px}
+          .brt-mobile{display:block}
+          .brt-links{display:none;position:absolute;top:70px;right:4.5%;left:4.5%;background:#073365;padding:18px;border-radius:14px;flex-direction:column;align-items:stretch;box-shadow:0 12px 25px #00172d55}
+          .brt-links.open{display:flex}
+          .brt-links a{font-size:13px;padding:6px}
+          .brt-admin{padding:9px 12px;font-size:11px}
+          .brt-hero-grid{grid-template-columns:1fr;gap:0}
+          .brt-hero-copy{padding:40px 0 10px}
+          .brt-hero h1{font-size:37px}
+          .brt-hero-copy p{font-size:13px}
+          .brt-hero-photo{height:230px;align-self:auto}
+          .brt-hero-photo img{height:210px;border-radius:18px 18px 0 0}
+          .brt-stats{margin-top:-15px}
+          .brt-stats-inner{padding:12px 5px}
+          .brt-stat{justify-content:flex-start;padding:7px;border:0}
+          .brt-stat-icon{width:37px;height:37px;font-size:18px}
+          .brt-stat strong{font-size:12px}
+          .brt-stat small{font-size:9px}
+          .brt-section{padding-top:48px}
+          .brt-section-head h2{font-size:23px}
+          .brt-service-layout{gap:10px}
+          .brt-service{padding:15px 12px;min-height:165px}
+          .brt-service h3{font-size:13px}
+          .brt-service p{font-size:10px}
+          .brt-feature{padding:22px;display:block}
+          .brt-feature h2{font-size:20px}
+          .brt-feature .brt-primary{margin-top:17px}
+          .brt-station-panel{padding:16px}
+          .brt-station-list{grid-template-columns:1fr}
+          .brt-map-panel{min-height:390px;padding:17px}
+          .brt-footer-inner{display:block;text-align:center}
+          .brt-footer small{display:block;margin-top:15px}
+        }
       `}</style>
 
-      <header className="header">
-        <div className="nav">
-          <div className="logo">
-            <div className="logo-icon">🚌</div>
-            <div>
-              <div className="logo-name">BRT SMART</div>
-              <div className="logo-sub">المنظومة الرقمية الذكية للأتوبيس الترددي</div>
-            </div>
-          </div>
-          <nav className="navlinks">
-            <a href="#home">الرئيسية</a>
-            <a href="#services">الخدمات الإلكترونية</a>
-            <a href="#stations">المحطات و GPS</a>
-            <a href="#about">عن المنظومة</a>
+      <header className="brt-header">
+        <div className="brt-wrap brt-nav">
+          <a href="#home" className="brt-brand">
+            <span className="brt-brand-mark">B</span>
+            <span>
+              <strong>BRT SMART</strong>
+              <small>المنظومة الرقمية الذكية للأتوبيس الترددي</small>
+            </span>
+          </a>
+
+          <button className="brt-mobile" onClick={() => setMenuOpen(!menuOpen)} aria-label="القائمة">☰</button>
+
+          <nav className={`brt-links ${menuOpen ? 'open' : ''}`}>
+            <a href="#home" onClick={() => setMenuOpen(false)}>الرئيسية</a>
+            <a href="#services" onClick={() => setMenuOpen(false)}>الخدمات الإلكترونية</a>
+            <a href="#stations" onClick={() => setMenuOpen(false)}>المحطات و GPS</a>
+            <a href="#about" onClick={() => setMenuOpen(false)}>عن المنظومة</a>
           </nav>
-          <button className="admin" onClick={onAdminClick}>🔐 دخول الإدارة</button>
+
+          <button className="brt-admin" onClick={onAdminClick}>🔐 دخول الإدارة</button>
         </div>
       </header>
 
-      <section className="hero" id="home">
-        <div className="hero-inner">
-          <div>
-            <div className="eyebrow">BRT SMART · SMART MOBILITY PLATFORM</div>
-            <h1>تنقّل أذكى،<br/><span>وخدمات أسهل.</span></h1>
-            <p>بوابتك الرقمية لخدمات الأتوبيس الترددي. احجز تذكرتك، تابع طلباتك، واكتشف المحطات والخدمات من مكان واحد.</p>
-            <div className="hero-actions">
-              <button className="hero-main" onClick={() => document.getElementById('services')?.scrollIntoView({behavior:'smooth'})}>اكتشف الخدمات ←</button>
-              <button className="hero-alt" onClick={() => document.getElementById('stations')?.scrollIntoView({behavior:'smooth'})}>استكشف المحطات</button>
+      <main>
+        <section className="brt-hero" id="home">
+          <div className="brt-wrap brt-hero-grid">
+            <div className="brt-hero-copy">
+              <span className="brt-eyebrow">✦ منظومة رقمية لخدمات الأتوبيس الترددي</span>
+              <h1>تنقّل أذكى...<br /><span>وخدمات أسهل</span></h1>
+              <p>
+                بوابتك الرقمية لخدمات الأتوبيس الترددي. احجز تذكرتك،
+                وتابع طلباتك، واكتشف المحطات والخدمات من مكان واحد.
+              </p>
+              <a href="#services" className="brt-primary">اكتشف الخدمات <span>←</span></a>
+              <a href="#stations" className="brt-secondary">دليل المحطات</a>
+            </div>
+
+            <div className="brt-hero-photo">
+              <img
+                src="https://www.presidency.eg/media/252284/brt9jpg.jpg?mode=crop&width=1600"
+                alt="الأتوبيس الترددي BRT"
+                onError={e => {
+                  e.currentTarget.style.display = 'none'
+                }}
+              />
+              <span className="brt-photo-note">الأتوبيس الترددي BRT – القاهرة</span>
             </div>
           </div>
-          <div className="hero-photo">
-            <img src="https://www.presidency.eg/media/252284/brt9jpg.jpg?mode=crop&width=1600" alt="الأتوبيس الترددي المصري MCV BRT"/>
+        </section>
+
+        <section className="brt-wrap brt-stats">
+          <div className="brt-stats-inner">
+            <div className="brt-stat"><span className="brt-stat-icon">📍</span><span><strong>29 محطة</strong><small>على مسار الأتوبيس الترددي</small></span></div>
+            <div className="brt-stat"><span className="brt-stat-icon">🎓</span><span><strong>خدمات الطلاب</strong><small>حجز كارنيهات الطلاب</small></span></div>
+            <div className="brt-stat"><span className="brt-stat-icon">⚡</span><span><strong>خدمات إلكترونية</strong><small>سهولة في تقديم الطلبات</small></span></div>
+            <div className="brt-stat"><span className="brt-stat-icon">🎧</span><span><strong>دعم ومساعدة</strong><small>مساندة أثناء الرحلة</small></span></div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <div className="quick">
-        <div className="quick-inner">
-          <div className="quick-item"><div className="quick-icon">🚌</div><div><strong>شبكة محطات متكاملة</strong><small>29 محطة على المسار</small></div></div>
-          <div className="quick-item"><div className="quick-icon">🎓</div><div><strong>حجز كارنيهات الطلاب</strong><small>خدمات حجز الكارنيهات</small></div></div>
-          <div className="quick-item"><div className="quick-icon">📍</div><div><strong>دليل المحطات</strong><small>البحث عن المحطة المطلوبة</small></div></div>
-          <div className="quick-item"><div className="quick-icon">🔒</div><div><strong>بوابة الإدارة</strong><small>دخول آمن للموظفين</small></div></div>
-        </div>
-      </div>
+        <section className="brt-wrap brt-section" id="services">
+          <div className="brt-section-head">
+            <span className="brt-kicker">خدماتنا الإلكترونية</span>
+            <h2>كل خدمات BRT في مكان واحد</h2>
+            <p>خدمات رقمية متكاملة للمواطنين والطلاب</p>
+          </div>
 
-      <section className="section" id="services">
-        <div className="section-head">
-          <div className="kicker">BRT DIGITAL SERVICES</div>
-          <h2>خدماتنا الإلكترونية</h2>
-          <p>جميع خدمات المواطنين في بوابة واحدة سهلة الاستخدام</p>
-        </div>
-        <div className="services">
-          {services.map(item => (
-            <button className="service" key={item.title} onClick={() => setSelected(item.title)}>
-              <div className="service-icon">{item.icon}</div>
-              <strong>{item.title}</strong>
-              <p>{item.desc}</p>
-              <small>{item.tag} ←</small>
-            </button>
-          ))}
-        </div>
-      </section>
+          <div className="brt-service-layout">
+            {services.map(service => (
+              <button className="brt-service" key={service.title} onClick={() => openService(service.title)}>
+                <span className="brt-service-icon">{service.icon}</span>
+                <h3>{service.title}</h3>
+                <p>{service.desc}</p>
+                <span className="brt-service-more">اكتشف الخدمة ←</span>
+              </button>
+            ))}
+          </div>
+        </section>
 
-      <section className="station-section" id="stations">
-        <div className="station-layout">
-          <div className="station-panel">
-            <div className="kicker">STATION DIRECTORY</div>
-            <h3>دليل محطات BRT</h3>
-            <p className="muted">ابحث في المحطات الـ29 حسب ترتيب المسار.</p>
-            <input className="station-search" value={search} onChange={e => setSearch(e.target.value)} placeholder="ابحث باسم المحطة..."/>
-            <div className="station-list">
-              {filteredStations.map(name => (
-                <div className="station-row" key={name}>
-                  <span className="station-number">{stations.indexOf(name) + 1}</span>
-                  <span>{name}</span>
+        <section className="brt-wrap" style={{ paddingTop: 35 }} id="about">
+          <div className="brt-feature">
+            <div>
+              <h2>رحلتك تبدأ بخطوة ذكية</h2>
+              <p>منصة واحدة تساعدك على الوصول إلى خدمات الأتوبيس الترددي بسهولة.</p>
+            </div>
+            <a href="#stations" className="brt-primary">استكشف المحطات ←</a>
+          </div>
+        </section>
+
+        <section className="brt-wrap brt-section" id="stations">
+          <div className="brt-section-head">
+            <span className="brt-kicker">دليل المحطات</span>
+            <h2>محطات الأتوبيس الترددي</h2>
+            <p>ابحث عن محطتك، واخترها لعرض خيارات الموقع والاتجاهات</p>
+          </div>
+
+          <div className="brt-stations">
+            <div className="brt-station-panel">
+              <h3>دليل محطات BRT</h3>
+              <p>ابحث باسم المحطة أو اخترها من القائمة</p>
+              <input
+                className="brt-search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="اكتب اسم المحطة..."
+                aria-label="ابحث عن محطة"
+              />
+
+              <div className="brt-station-list">
+                {filteredStations.map(station => (
+                  <button
+                    key={station.id}
+                    className={`brt-station ${selected?.id === station.id ? 'active' : ''}`}
+                    onClick={() => setSelected(station)}
+                  >
+                    <span className="brt-station-num">{station.id}</span>
+                    <span className="brt-station-name">{station.name}</span>
+                  </button>
+                ))}
+                {filteredStations.length === 0 && <p>لا توجد محطة بهذا الاسم.</p>}
+              </div>
+            </div>
+
+            <div className="brt-map-panel">
+              <div className="brt-map-art" />
+              <div className="brt-map-content">
+                <div className="brt-map-top">
+                  <h3>خريطة المحطات و GPS</h3>
+                  <span>29 محطة</span>
                 </div>
-              ))}
-              {filteredStations.length === 0 && <p className="muted">لا توجد محطة بهذا الاسم.</p>}
+                <div className="brt-route-visual">
+                  <div className="brt-route-line" />
+                  <i className="brt-route-dot" />
+                  <i className="brt-route-dot" />
+                  <i className="brt-route-dot" />
+                  <i className="brt-route-dot" />
+                  <i className="brt-route-dot" />
+                </div>
+                <div className="brt-selected">
+                  <strong>{selected ? `محطة ${selected.name}` : 'اختر محطة من القائمة'}</strong>
+                  <small>
+                    {selected
+                      ? `رقم المحطة ${selected.id} – يمكنك فتح البحث عن موقعها على خرائط Google`
+                      : 'سيظهر هنا رابط موقع المحطة بعد اختيارها'}
+                  </small>
+                  {selected && (
+                    <a className="brt-map-link" href={mapSearch(selected)} target="_blank" rel="noreferrer">
+                      📍 افتح المحطة على خرائط Google
+                    </a>
+                  )}
+                  <div className="brt-map-warning">
+                    تنبيه: الخريطة التخطيطية للعرض فقط. يلزم إدخال واعتماد إحداثيات GPS الدقيقة لكل محطة قبل عرض موقعها الجغرافي المؤكد.
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-          <div className="map-panel">
-            <div className="kicker">GPS STATION MAP</div>
-            <h3>مواقع المحطات على الخريطة</h3>
-            <div className="map-visual">
-              <div className="map-symbol">📍</div>
-              <strong>خريطة مواقع محطات BRT</strong>
-              <p>سيتم إظهار مواقع GPS الدقيقة بعد إدخال واعتماد إحداثيات المحطات. لا نعرض مواقع تقديرية باعتبارها مواقع حقيقية.</p>
-              <a className="map-link" href="https://www.google.com/maps/search/?api=1&query=BRT+Cairo+Ring+Road" target="_blank" rel="noreferrer">فتح خرائط Google ↗</a>
-            </div>
-          </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      <section className="student-banner">
-        <div className="student-inner">
+      <footer className="brt-footer">
+        <div className="brt-wrap brt-footer-inner">
           <div>
-            <h3>🎓 حجز كارنيهات الطلاب</h3>
-            <p>قدّم طلب حجز كارنيه الطلاب وتابع حالة طلبك من خلال بوابة BRT SMART.</p>
+            <strong>BRT SMART</strong>
+            <p>المنظومة الرقمية الذكية لخدمات الأتوبيس الترددي</p>
           </div>
-          <button onClick={() => setSelected('حجز كارنيهات الطلاب')}>احجز كارنيهك الآن ←</button>
-        </div>
-      </section>
-
-      <footer className="footer" id="about">
-        <div className="footer-inner">
-          <strong style={{color:'white'}}>BRT SMART</strong>
-          <span>المنظومة الرقمية الذكية لخدمات الأتوبيس الترددي</span>
-          <span>بوابة الخدمات الإلكترونية للمواطنين</span>
-          <span>© BRT SMART</span>
+          <small>© BRT SMART – جميع الحقوق محفوظة</small>
         </div>
       </footer>
 
-      {selected && (
-        <div className="modal-bg" onClick={() => setSelected(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3>{selected}</h3>
-            <p>تم تجهيز مدخل الخدمة في البوابة. سيتم ربط نموذج الخدمة بقاعدة بيانات BRT SMART وتفعيل التقديم والمتابعة في مرحلة التنفيذ.</p>
-            <button onClick={() => setSelected(null)}>إغلاق</button>
+      {notice && (
+        <div className="brt-modal-back" onClick={() => setNotice('')}>
+          <div className="brt-modal" onClick={e => e.stopPropagation()}>
+            <h3>خدمات BRT SMART</h3>
+            <p>{notice}</p>
+            <button onClick={() => setNotice('')}>حسنًا</button>
           </div>
         </div>
       )}
-    </main>
+    </div>
   )
 }
