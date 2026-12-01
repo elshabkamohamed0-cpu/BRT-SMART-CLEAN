@@ -59,9 +59,9 @@ export default function Portal({
 }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [showAuth, setShowAuth] = useState(false)
-
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -72,7 +72,7 @@ export default function Portal({
   const [applications, setApplications] = useState<Application[]>([])
   const [applicationType, setApplicationType] = useState('NEW')
   const [university, setUniversity] = useState('')
-  const [document, setDocument] = useState<File | null>(null)
+  const [studentFile, setStudentFile] = useState<File | null>(null)
   const [applicationMessage, setApplicationMessage] = useState('')
   const [applicationBusy, setApplicationBusy] = useState(false)
 
@@ -80,25 +80,31 @@ export default function Portal({
   const [selectedStation, setSelectedStation] = useState('')
 
   useEffect(() => {
+    let mounted = true
+
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setLoading(false)
+      if (mounted) {
+        setSession(data.session)
+        setLoading(false)
+      }
     })
 
     const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession)
     })
 
-    return () => data.subscription.unsubscribe()
+    return () => {
+      mounted = false
+      data.subscription.unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
-    if (!session?.user.id) {
+    if (session?.user.id) {
+      loadApplications()
+    } else {
       setApplications([])
-      return
     }
-
-    loadApplications()
   }, [session?.user.id])
 
   async function loadApplications() {
@@ -142,7 +148,9 @@ export default function Portal({
           setAuthMessage('تم إنشاء الحساب وتسجيل الدخول بنجاح.')
           setShowAuth(false)
         } else {
-          setAuthMessage('تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيد التسجيل إذا طُلب منك ذلك.')
+          setAuthMessage(
+            'تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيد التسجيل إذا طُلب منك ذلك.'
+          )
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -166,10 +174,12 @@ export default function Portal({
 
   async function handleLogout() {
     const { error } = await supabase.auth.signOut()
+
     if (error) {
       setAuthMessage(error.message)
       return
     }
+
     setApplications([])
     setAuthMessage('تم تسجيل الخروج.')
   }
@@ -182,7 +192,7 @@ export default function Portal({
       return
     }
 
-    if (!document) {
+    if (!studentFile) {
       setApplicationMessage('من فضلك اختر المستند المطلوب رفعه.')
       return
     }
@@ -192,21 +202,40 @@ export default function Portal({
       return
     }
 
+    if (studentFile.size > 10 * 1024 * 1024) {
+      setApplicationMessage('حجم الملف يجب ألا يتجاوز 10 ميجابايت.')
+      return
+    }
+
+    const allowedTypes = [
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+    ]
+
+    if (!allowedTypes.includes(studentFile.type)) {
+      setApplicationMessage('الملفات المسموحة PDF أو JPG أو PNG فقط.')
+      return
+    }
+
     setApplicationBusy(true)
     setApplicationMessage('')
 
+    let uploadedPath: string | null = null
+
     try {
-      const safeName = document.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+      const safeName = studentFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')
       const filePath = `${session.user.id}/${Date.now()}-${safeName}`
 
       const { error: uploadError } = await supabase.storage
         .from('student-documents')
-        .upload(filePath, document, {
-          contentType: document.type || 'application/octet-stream',
+        .upload(filePath, studentFile, {
+          contentType: studentFile.type,
           upsert: false,
         })
 
       if (uploadError) throw uploadError
+      uploadedPath = filePath
 
       const { error: insertError } = await supabase
         .from('student_card_applications')
@@ -221,7 +250,7 @@ export default function Portal({
 
       setApplicationMessage('تم إرسال طلبك بنجاح.')
       setUniversity('')
-      setDocument(null)
+      setStudentFile(null)
 
       const fileInput = window.document.getElementById(
         'student-document'
@@ -234,6 +263,10 @@ export default function Portal({
       setApplicationMessage(
         error instanceof Error ? error.message : 'حدث خطأ أثناء إرسال الطلب'
       )
+
+      // لا نحذف الملف تلقائيًا إذا فشل حفظ الطلب،
+      // حتى لا نفقد مستند المواطن قبل مراجعة المشكلة.
+      void uploadedPath
     } finally {
       setApplicationBusy(false)
     }
@@ -256,13 +289,14 @@ export default function Portal({
     station.includes(stationSearch.trim())
   )
 
-  const statusLabel = (status: string) => {
+  function statusLabel(status: string) {
     const labels: Record<string, string> = {
       PENDING: 'قيد المراجعة',
       APPROVED: 'تمت الموافقة',
       REJECTED: 'مرفوض',
       COMPLETED: 'مكتمل',
     }
+
     return labels[status] || status
   }
 
@@ -279,6 +313,7 @@ export default function Portal({
         .brand span { color:#49b8f1; }
         .top-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
         .btn { border:0; border-radius:9px; padding:10px 17px; cursor:pointer; font-weight:800; }
+        .btn:disabled { opacity:.6; cursor:not-allowed; }
         .btn-blue { background:#087fc1; color:white; }
         .btn-light { background:white; color:#10385d; }
         .btn-outline { border:1px solid #c8d7e6; color:#17456d; background:white; }
@@ -319,14 +354,19 @@ export default function Portal({
           {session ? (
             <>
               <span>مرحبًا بك</span>
-              <button className="btn btn-light" onClick={handleLogout}>تسجيل الخروج</button>
+              <button className="btn btn-light" onClick={handleLogout}>
+                تسجيل الخروج
+              </button>
             </>
           ) : (
-            <button className="btn btn-light" onClick={() => {
-              setAuthMode('login')
-              setShowAuth(true)
-              setAuthMessage('')
-            }}>
+            <button
+              className="btn btn-light"
+              onClick={() => {
+                setAuthMode('login')
+                setShowAuth(true)
+                setAuthMessage('')
+              }}
+            >
               دخول المواطنين
             </button>
           )}
@@ -344,9 +384,10 @@ export default function Portal({
             بوابتك الرقمية لخدمات الأتوبيس الترددي بالقاهرة.
             احجز خدماتك، تابع طلباتك، وتعرّف على المحطات من مكان واحد.
           </p>
-          <button className="btn btn-blue" onClick={() => {
-            document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' })
-          }}>
+          <button
+            className="btn btn-blue"
+            onClick={() => window.document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' })}
+          >
             اكتشف الخدمات
           </button>
         </div>
@@ -361,22 +402,31 @@ export default function Portal({
               <div className="service-icon">{icon}</div>
               <h3>{title}</h3>
               <p>{description}</p>
+
               {title === 'حجز كارنيهات الطلاب' && (
-                <button className="btn btn-blue" style={{ marginTop: 15 }} onClick={() => {
-                  document.getElementById('student-cards')?.scrollIntoView({ behavior: 'smooth' })
-                }}>
+                <button
+                  className="btn btn-blue"
+                  style={{ marginTop: 15 }}
+                  onClick={() => window.document.getElementById('student-cards')?.scrollIntoView({ behavior: 'smooth' })}
+                >
                   تقديم طلب
                 </button>
               )}
+
               {title === 'دليل المحطات' && (
-                <button className="btn btn-outline" style={{ marginTop: 15 }} onClick={() => {
-                  document.getElementById('stations')?.scrollIntoView({ behavior: 'smooth' })
-                }}>
+                <button
+                  className="btn btn-outline"
+                  style={{ marginTop: 15 }}
+                  onClick={() => window.document.getElementById('stations')?.scrollIntoView({ behavior: 'smooth' })}
+                >
                   عرض المحطات
                 </button>
               )}
+
               {title !== 'حجز كارنيهات الطلاب' && title !== 'دليل المحطات' && (
-                <p style={{ marginTop: 12, color: '#087fc1', fontWeight: 800 }}>قريبًا</p>
+                <p style={{ marginTop: 12, color: '#087fc1', fontWeight: 800 }}>
+                  قريبًا
+                </p>
               )}
             </div>
           ))}
@@ -385,16 +435,23 @@ export default function Portal({
 
       <section className="section" id="student-cards" style={{ background: '#edf3f8' }}>
         <h2 className="section-title">حجز كارنيهات الطلاب</h2>
-        <p className="section-sub">تقديم طلب إصدار كارنيه جديد أو تجديد كارنيه قائم ومتابعة حالة الطلب</p>
+        <p className="section-sub">
+          تقديم طلب إصدار كارنيه جديد أو تجديد كارنيه قائم ومتابعة حالة الطلب
+        </p>
 
         {!session ? (
           <div className="panel">
             <h3>سجّل الدخول للاستفادة من الخدمة</h3>
             <p>يجب إنشاء حساب مواطن أو تسجيل الدخول قبل تقديم طلب كارنيه الطالب.</p>
-            <button className="btn btn-blue" onClick={() => {
-              setAuthMode('login')
-              setShowAuth(true)
-            }}>تسجيل الدخول / إنشاء حساب</button>
+            <button
+              className="btn btn-blue"
+              onClick={() => {
+                setAuthMode('login')
+                setShowAuth(true)
+              }}
+            >
+              تسجيل الدخول / إنشاء حساب
+            </button>
           </div>
         ) : (
           <div className="panel">
@@ -403,55 +460,83 @@ export default function Portal({
               <div className="form-grid">
                 <div>
                   <label>نوع الطلب</label>
-                  <select className="field" value={applicationType} onChange={(e) => setApplicationType(e.target.value)}>
+                  <select
+                    className="field"
+                    value={applicationType}
+                    onChange={(e) => setApplicationType(e.target.value)}
+                  >
                     <option value="NEW">إصدار كارنيه جديد</option>
                     <option value="RENEW">تجديد كارنيه</option>
                   </select>
                 </div>
                 <div>
                   <label>اسم الجامعة</label>
-                  <input className="field" value={university} onChange={(e) => setUniversity(e.target.value)} placeholder="اكتب اسم الجامعة" required />
+                  <input
+                    className="field"
+                    value={university}
+                    onChange={(e) => setUniversity(e.target.value)}
+                    placeholder="اكتب اسم الجامعة"
+                    required
+                  />
                 </div>
               </div>
+
               <label>المستند المطلوب</label>
               <input
                 id="student-document"
                 className="field"
                 type="file"
                 accept=".pdf,.jpg,.jpeg,.png"
-                onChange={(e) => setDocument(e.target.files?.[0] || null)}
+                onChange={(e) => setStudentFile(e.target.files?.[0] || null)}
                 required
               />
-              <p style={{ color: '#77899a', fontSize: 13 }}>الصيغ المدعومة: PDF وJPG وPNG. اختر المستند الصحيح قبل الإرسال.</p>
+
+              <p style={{ color: '#77899a', fontSize: 13 }}>
+                الصيغ المدعومة: PDF وJPG وPNG، بحد أقصى 10 ميجابايت.
+              </p>
+
               <button className="btn btn-blue" type="submit" disabled={applicationBusy}>
                 {applicationBusy ? 'جارٍ إرسال الطلب...' : 'إرسال الطلب'}
               </button>
             </form>
+
             {applicationMessage && <div className="message">{applicationMessage}</div>}
 
             <div style={{ marginTop: 30 }}>
               <h3>طلباتي السابقة</h3>
               {applications.length === 0 ? (
                 <p style={{ color: '#77899a' }}>لا توجد طلبات حتى الآن.</p>
-              ) : applications.map((app) => (
-                <div className="app-row" key={app.id}>
-                  <div>
-                    <strong>{app.application_type === 'RENEW' ? 'تجديد كارنيه' : 'إصدار كارنيه جديد'}</strong>
-                    <div style={{ color: '#77899a', fontSize: 13 }}>{app.university_name || 'لم يتم تحديد الجامعة'}</div>
-                    <div style={{ color: '#77899a', fontSize: 12 }}>
-                      {new Date(app.created_at).toLocaleDateString('ar-EG')}
+              ) : (
+                applications.map((app) => (
+                  <div className="app-row" key={app.id}>
+                    <div>
+                      <strong>
+                        {app.application_type === 'RENEW'
+                          ? 'تجديد كارنيه'
+                          : 'إصدار كارنيه جديد'}
+                      </strong>
+                      <div style={{ color: '#77899a', fontSize: 13 }}>
+                        {app.university_name || 'لم يتم تحديد الجامعة'}
+                      </div>
+                      <div style={{ color: '#77899a', fontSize: 12 }}>
+                        {new Date(app.created_at).toLocaleDateString('ar-EG')}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className="pill">{statusLabel(app.status)}</span>
+                      {app.document_path && (
+                        <button
+                          className="btn btn-outline"
+                          onClick={() => openDocument(app.document_path!)}
+                        >
+                          عرض المستند
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span className="pill">{statusLabel(app.status)}</span>
-                    {app.document_path && (
-                      <button className="btn btn-outline" onClick={() => openDocument(app.document_path!)}>
-                        عرض المستند
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         )}
@@ -460,6 +545,7 @@ export default function Portal({
       <section className="section" id="stations">
         <h2 className="section-title">دليل محطات الأتوبيس الترددي</h2>
         <p className="section-sub">ابحث عن أي محطة من المحطات الـ29</p>
+
         <input
           className="field"
           style={{ maxWidth: 450 }}
@@ -467,6 +553,7 @@ export default function Portal({
           onChange={(e) => setStationSearch(e.target.value)}
           placeholder="ابحث باسم المحطة..."
         />
+
         <div className="station-grid">
           {filteredStations.map((station) => (
             <button
@@ -506,23 +593,53 @@ export default function Portal({
         <div className="modal-back" onClick={() => setShowAuth(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0 }}>{authMode === 'login' ? 'دخول المواطنين' : 'إنشاء حساب مواطن'}</h2>
-              <button className="btn btn-outline" onClick={() => setShowAuth(false)}>إغلاق</button>
+              <h2 style={{ margin: 0 }}>
+                {authMode === 'login' ? 'دخول المواطنين' : 'إنشاء حساب مواطن'}
+              </h2>
+              <button className="btn btn-outline" onClick={() => setShowAuth(false)}>
+                إغلاق
+              </button>
             </div>
 
             <form onSubmit={handleAuth} style={{ marginTop: 20 }}>
               {authMode === 'signup' && (
                 <>
                   <label>الاسم بالكامل</label>
-                  <input className="field" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                  <input
+                    className="field"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                  />
+
                   <label>رقم الهاتف</label>
-                  <input className="field" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  <input
+                    className="field"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
                 </>
               )}
+
               <label>البريد الإلكتروني</label>
-              <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input
+                className="field"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+
               <label>كلمة المرور</label>
-              <input className="field" type="password" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <input
+                className="field"
+                type="password"
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+
               <button className="btn btn-blue" style={{ width: '100%' }} type="submit" disabled={busy}>
                 {busy ? 'جارٍ التنفيذ...' : authMode === 'login' ? 'تسجيل الدخول' : 'إنشاء الحساب'}
               </button>
@@ -541,6 +658,7 @@ export default function Portal({
                 {authMode === 'login' ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}
               </button>
             </p>
+
             {authMessage && <div className="message">{authMessage}</div>}
           </div>
         </div>
